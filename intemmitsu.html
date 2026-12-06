@@ -1842,32 +1842,45 @@
       }
 
       function pickSearchedProduct(barcode) {
-        const product =
-          productMap.get(
-            cleanBarcode(barcode)
-          );
+        const selectedBarcode = cleanBarcode(barcode);
+        let product = productMap.get(selectedBarcode);
+
+        // Một số catalog cũ có barcode lưu trong record khác với key của object.
+        // Dò thêm theo barcode trong record để không bỏ qua thao tác chọn.
+        if (!product) {
+          for (const [key, candidate] of productMap.entries()) {
+            if (cleanBarcode(candidate?.barcode || key) === selectedBarcode) {
+              product = candidate;
+              break;
+            }
+          }
+        }
 
         if (!product) {
+          setStatus(
+            "Không khớp sản phẩm trong danh mục hiện tại. Hãy cập nhật dữ liệu rồi chọn lại.",
+            "error"
+          );
+          writeLog({ searchSelectionNotFound: selectedBarcode });
           return;
         }
 
-        const item =
-          addScannedProduct(product);
+        const item = addScannedProduct({
+          ...product,
+          barcode: product.barcode || selectedBarcode
+        });
+
+        searchInput.value = "";
+        renderSearchResults([], "");
 
         if (autoPrint) {
           enqueuePrint(item.id);
-
-          setStatus(
-            `Đang in ${product.name}…`,
-            "ok"
-          );
+          setStatus(`Đã chọn ${product.name} · đang gửi in.`, "ok");
         } else {
-          setStatus(
-            `Đã thêm ${product.name}. Bấm In ở danh sách.`,
-            "ok"
-          );
+          setStatus(`Đã chọn ${product.name}. Sản phẩm đã thêm vào danh sách bên dưới.`, "ok");
         }
 
+        scanList.scrollIntoView({ behavior: "smooth", block: "center" });
         navigator.vibrate?.([60, 40, 60]);
       }
 
