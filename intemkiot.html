@@ -630,11 +630,15 @@
     .slider:before { content:""; position:absolute; height:24px; width:24px; left:3px; top:3px; background:#fff; border-radius:50%; transition:.2s; box-shadow:0 1px 3px rgba(0,0,0,.3); }
     .switch input:checked + .slider { background:#16a34a; }
     .switch input:checked + .slider:before { transform:translateX(22px); }
-    #searchInput { width:100%; margin-top:6px; }
-.barcode-suggestions { margin-top:10px; display:grid; gap:8px; }
-.barcode-suggestions[hidden] { display:none; }
-.barcode-suggestions button { text-align:left; width:100%; background:#eef4ff; min-height:56px; }
-.search-results { margin-top:10px; display:flex; flex-direction:column; gap:8px; max-height:46vh; overflow:auto; }
+    #barcode[aria-invalid="true"] { border:2px solid #b91c1c; }
+    .scan-warning:empty { display:none; }
+    .scan-warning {
+      margin:10px 0; padding:11px 13px; border:2px solid #b91c1c; border-radius:12px;
+      background:#fff1f2; color:#9f1239; font-size:clamp(18px, 4vw, 24px);
+      font-weight:800; line-height:1.35; overflow-wrap:anywhere;
+    }
+    .search-results:empty { display:none; }
+    .search-results { margin-top:10px; display:flex; flex-direction:column; gap:8px; max-height:46vh; overflow:auto; }
     .sr-item { display:flex; align-items:center; gap:10px; padding:8px; border:1px solid #e5e7eb; border-radius:12px; background:#fff; cursor:pointer; text-align:left; width:100%; }
     .sr-item:active { background:#f1f5f9; }
     .sr-thumb { width:52px; height:52px; border-radius:10px; object-fit:cover; flex:0 0 auto; background:#e2e8f0; }
@@ -669,39 +673,20 @@
         </div>
       </div>
 
-      <label
-        for="searchInput"
-        style="margin-top:14px;display:block"
-      >
-        Tìm tên, mã hàng hoặc mã vạch
-      </label>
-
-      <input
-        id="searchInput"
-        type="search"
-        autocomplete="off"
-        placeholder="Gõ tên không dấu, mã hàng, mã vạch…"
-      >
-
-      <div
-        id="searchResults"
-        class="search-results"
-      ></div>
-    </section>
-
-    <section class="card">
-      <div id="statusBox" class="status" role="status" aria-live="polite">
+      <div id="statusBox" class="status" role="status" aria-live="polite" style="margin-top:14px">
         <span class="status-dot"></span>
         <span id="statusText">Đang tải danh mục sản phẩm…</span>
       </div>
-      <label for="barcode" style="margin-top:16px">Mã vạch</label>
+      <label for="barcode" style="margin-top:16px">Tìm hàng hoặc quét mã vạch</label>
       <div class="input-row">
-        <input id="barcode" type="text" inputmode="numeric" autocomplete="off"
-          enterkeyhint="search" placeholder="Nhập hoặc quét mã vạch">
+        <input id="barcode" type="text" inputmode="search" autocomplete="off"
+          autocapitalize="off" spellcheck="false" enterkeyhint="search"
+          aria-describedby="scanWarning" placeholder="Tên hàng, mã hàng hoặc mã vạch…">
         <button id="checkBtn" class="btn-check" type="button">🔍 Kiểm tra hàng hóa</button>
       </div>
+      <div id="scanWarning" class="scan-warning" role="alert" aria-atomic="true"></div>
       <button id="scanBtn" class="btn-scan" type="button">📷 Quét</button>
-      <div id="barcodeSuggestions" class="barcode-suggestions" hidden></div>
+      <div id="searchResults" class="search-results"></div>
     </section>
 
     <section class="card">
@@ -929,13 +914,18 @@
       const autoPrintInput =
         document.getElementById("autoPrint");
 
-      const searchInput =
-        document.getElementById("searchInput");
+      const scanWarning =
+        document.getElementById("scanWarning");
 
       const searchResults =
         document.getElementById("searchResults");
 
       let productMap = new Map();
+      let barcodeIndex = new Map();
+      let searchRows = [];
+      let lookupMode = "manual";
+      let searchTimer = null;
+      let alertAudio = null;
       let catalogMeta = null;
 
       let scannedItems = [];
@@ -979,9 +969,9 @@
       }
 
       function cleanBarcode(value) {
-        return String(value || "")
-          .replace(/\s+/g, "")
-          .trim();
+        return String(value ?? "")
+          .replace(/[！-～]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+          .replace(/[\s\u200b-\u200d\u2060\ufeff]/g, "");
       }
 
       function formatMoney(value) {
@@ -1253,20 +1243,22 @@
         const products =
           payload?.products || {};
 
-        productMap =
-          new Map(
-            Object.entries(products)
-              .map(
-                ([barcode, product]) => [
-                  cleanBarcode(barcode),
-                  product
-                ]
-              )
-              .filter(
-                ([barcode]) =>
-                  Boolean(barcode)
-              )
-          );
+        productMap = new Map(Object.entries(products).filter(
+          ([key, product]) => key && product && typeof product === "object"
+        ));
+        barcodeIndex = new Map();
+        searchRows = [];
+        for (const [key, product] of productMap) {
+          const aliases = [...new Set([key, product.barcode].map(cleanBarcode).filter(Boolean))];
+          for (const alias of aliases) {
+            if (!barcodeIndex.has(alias)) barcodeIndex.set(alias, new Set());
+            barcodeIndex.get(alias).add(key);
+          }
+          const name = normText(product.name);
+          const codes = productCodes(product).map(normText);
+          const bars = aliases.map(normText);
+          searchRows.push({key, name, codes, bars, combined: [name, ...codes, ...bars].join(" ")});
+        }
 
         catalogMeta =
           payload?.meta || null;
@@ -1295,7 +1287,7 @@
             "vi-VN"
           )} sản phẩm · cập nhật ${updatedText}`;
 
-        if (searchInput?.value.trim()) searchProducts(searchInput.value);
+        if (lookupMode === "manual" && barcodeInput.value.trim()) searchProducts(barcodeInput.value);
 
         if (productMap.size) {
           setStatus(
@@ -1781,26 +1773,27 @@
         return `<div class="sr-ph">${escapeHtml(nameInitials(product?.name))}</div>`;
       }
 
-      function renderSearchResults(list, query) {
-        if (!searchResults) return;
-        if (!query.trim()) {
-          searchResults.innerHTML = "";
+      let renderedLookup = null;
+
+      function renderSearchResults(keys, fallback = "", allowAutoPrint = true) {
+        renderedLookup = keys.length ? {query: barcodeInput.value, keys: new Set(keys), allowAutoPrint} : null;
+        if (!keys.length) {
+          searchResults.innerHTML = fallback ? `<div class="sr-empty">${escapeHtml(fallback)}</div>` : "";
           return;
         }
-        if (!list.length) {
-          searchResults.innerHTML =
-            `<div class="sr-empty">Không tìm thấy sản phẩm phù hợp.</div>`;
-          return;
-        }
-        searchResults.innerHTML = list.map(product => `
-          <button class="sr-item" type="button" data-barcode="${escapeHtml(product.barcode)}">
+        searchResults.innerHTML = keys.map(key => {
+          const product = productMap.get(key);
+          if (!product) return "";
+          const productCode = productCodes(product).join(" / ");
+          return `<button class="sr-item" type="button" data-product-key="${escapeHtml(key)}">
             ${thumbHtml(product)}
             <div class="sr-info">
               <div class="sr-name">${escapeHtml(product.name || "")}</div>
-              <div class="sr-meta">Mã vạch: ${escapeHtml(product.barcode || "")} · Mã hàng: ${escapeHtml(product.code || product.sku || product.productCode || "")}</div>
+              <div class="sr-meta">Mã hàng: ${escapeHtml(productCode || "—")} · Mã vạch: ${escapeHtml(product.barcode || key)}</div>
             </div>
             <div class="sr-price">${escapeHtml(formatMoney(product.salePrice))}</div>
-          </button>`).join("");
+          </button>`;
+        }).join("");
       }
 
       function normText(value) {
@@ -1813,167 +1806,193 @@
           .trim();
       }
 
+      function productCodes(product) {
+        return [...new Set([
+          product.code, product.sku, product.productCode, product.product_code,
+          product.itemCode, product.item_code, product.Code
+        ].filter(value => typeof value === "string" || Number.isFinite(value))
+          .map(value => String(value).trim()).filter(Boolean))];
+      }
+
       function searchProducts(query) {
-        const key = normText(query);
-        if (!key) {
-          renderSearchResults([], "");
-          return;
-        }
-        const terms = key.split(" ").filter(Boolean);
+        const q = normText(query);
+        if (!q) { renderSearchResults([]); return []; }
+        const terms = q.split(" ");
         const ranked = [];
-        for (const [barcode, product] of productMap.entries()) {
-          const name = normText(product?.name);
-          const code = normText(product?.code || product?.sku || product?.productCode);
-          const bar = normText(product?.barcode || barcode);
-          const combined = name + " " + code + " " + bar;
-          if (!terms.every(term => combined.includes(term))) continue;
-          const score =
-            bar === key || code === key ? 0 :
-            name === key ? 1 :
-            bar.startsWith(key) || code.startsWith(key) ? 2 :
-            name.startsWith(key) ? 3 :
-            name.split(" ").some(word => word.startsWith(key)) ? 4 :
-            bar.includes(key) || code.includes(key) ? 5 : 6;
-          ranked.push({product: {...product, barcode: product.barcode || barcode}, score});
+        for (const row of searchRows) {
+          if (!terms.every(term => row.combined.includes(term))) continue;
+          const identifiers = [...row.bars, ...row.codes];
+          const score = identifiers.includes(q) ? 0 :
+            row.name === q ? 1 :
+            identifiers.some(v => v.startsWith(q)) ? 2 :
+            row.name.startsWith(q) ? 3 :
+            row.name.split(" ").some(v => v.startsWith(q)) ? 4 :
+            identifiers.some(v => v.includes(q)) ? 5 : 6;
+          ranked.push({key:row.key, name:row.name, score});
         }
-        ranked.sort((a, b) => a.score - b.score ||
-          String(a.product.name || "").localeCompare(String(b.product.name || ""), "vi"));
-        renderSearchResults(ranked.slice(0, 40).map(entry => entry.product), query);
+        ranked.sort((a, b) => a.score - b.score || a.name.localeCompare(b.name, "vi"));
+        const keys = ranked.slice(0, 40).map(row => row.key);
+        renderSearchResults(keys, "Không tìm thấy sản phẩm phù hợp.");
+        return keys;
       }
 
-      function pickSearchedProduct(barcode) {
-        const selectedBarcode = cleanBarcode(barcode);
-        let product = productMap.get(selectedBarcode);
-
-        // Một số catalog cũ có barcode lưu trong record khác với key của object.
-        // Dò thêm theo barcode trong record để không bỏ qua thao tác chọn.
-        if (!product) {
-          for (const [key, candidate] of productMap.entries()) {
-            if (cleanBarcode(candidate?.barcode || key) === selectedBarcode) {
-              product = candidate;
-              break;
-            }
-          }
-        }
-
-        if (!product) {
-          setStatus(
-            "Không khớp sản phẩm trong danh mục hiện tại. Hãy cập nhật dữ liệu rồi chọn lại.",
-            "error"
-          );
-          writeLog({ searchSelectionNotFound: selectedBarcode });
-          return;
-        }
-
-        const item = addScannedProduct({
-          ...product,
-          barcode: product.barcode || selectedBarcode
-        });
-
-        searchInput.value = "";
-        renderSearchResults([], "");
-
-        if (autoPrint) {
-          enqueuePrint(item.id);
-          setStatus(`Đã chọn ${product.name} · đang gửi in.`, "ok");
-        } else {
-          setStatus(`Đã chọn ${product.name}. Sản phẩm đã thêm vào danh sách bên dưới.`, "ok");
-        }
-
-        scanList.scrollIntoView({ behavior: "smooth", block: "center" });
-        navigator.vibrate?.([60, 40, 60]);
-      }
-
-      const barcodeSuggestions = document.getElementById("barcodeSuggestions");
       function gtinValid(code) {
-        if (!/^[0-9]+$/.test(code) || ![8,12,13,14].includes(code.length)) return false;
+        if (!/^\d+$/.test(code) || ![8, 12, 13, 14].includes(code.length)) return false;
         const digits = [...code].map(Number);
         const check = digits.pop();
-        const sum = digits.reverse().reduce((a,d,i) => a+d*(i%2===0?3:1),0);
-        return (10-sum%10)%10===check;
+        const sum = digits.reverse().reduce((a, d, i) => a + d * (i % 2 === 0 ? 3 : 1), 0);
+        return (10 - sum % 10) % 10 === check;
       }
-      function matchedBarcodes(code) {
-        const variants=[code];
-        if(code.length===12 && gtinValid(code)) variants.push("0"+code);
-        if(code.length===13 && code.startsWith("0") && gtinValid(code)) variants.push(code.slice(1));
-        return [...new Set(variants)].filter(v=>productMap.has(v));
-      }
-      function showBarcodeChoices(codes, scanned) {
-        barcodeSuggestions.hidden=false;
-        barcodeSuggestions.innerHTML='<p class="hint">Camera đọc '+escapeHtml(scanned)+'. Chọn sản phẩm đúng (không tự in):</p>'+
-          codes.map(code=>'<button type="button" data-choice="'+escapeHtml(code)+'">'+escapeHtml(productMap.get(code).name||"Sản phẩm")+' — '+escapeHtml(code)+' — '+escapeHtml(formatMoney(productMap.get(code).salePrice))+'</button>').join("");
-      }
-      barcodeSuggestions.addEventListener("click",event=>{
-        const btn=event.target.closest("[data-choice]");
-        if(!btn)return;
-        const product=productMap.get(btn.dataset.choice);
-        if(!product)return;
-        addScannedProduct(product);
-        barcodeSuggestions.hidden=true;
-        barcodeInput.value="";
-        setStatus("Đã chọn "+product.name+". Bấm In để in tem.", "ok");
-      });
-      function lookupProduct() {
-        const barcode =
-          cleanBarcode(
-            barcodeInput.value
-          );
 
-        if (!barcode) {
-          setStatus(
-            "Chưa có mã vạch.",
-            "error"
-          );
+      function matchedBarcodes(value) {
+        const code = cleanBarcode(value);
+        if (!code) return [];
+        const variants = [code];
+        // UPC-A, its zero-prefixed EAN-13, and zero-padded GTIN-14 are equivalent.
+        // Never remove arbitrary leading zeros from internal codes or guess prefixes.
+        if ([12, 13, 14].includes(code.length) && gtinValid(code)) {
+          if (code.length === 14 && code.startsWith("0")) variants.push(code.slice(1));
+          for (const v of [...variants]) {
+            if (v.length === 13 && v.startsWith("0")) variants.push(v.slice(1));
+            if (v.length === 12) variants.push("0" + v, "00" + v);
+            if (v.length === 13) variants.push("0" + v);
+          }
+        }
+        return [...new Set(variants.flatMap(v => [...(barcodeIndex.get(v) || [])]))];
+      }
 
+      function unlockAlertAudio() {
+        try {
+          if (!alertAudio) {
+            const Audio = window.AudioContext || window.webkitAudioContext;
+            if (Audio) alertAudio = new Audio();
+          }
+          if (alertAudio?.state === "suspended") alertAudio.resume().catch(() => {});
+        } catch { /* visual warning still works */ }
+      }
+
+      function playScanError() {
+        if (!alertAudio) return;
+        try {
+          const beep = () => {
+            const t = alertAudio.currentTime + 0.01;
+            [[440, 0], [290, 0.18]].forEach(([frequency, offset]) => {
+              const node = alertAudio.createOscillator(), gain = alertAudio.createGain();
+              const start = t + offset;
+              node.type = "triangle";
+              node.frequency.value = frequency;
+              gain.gain.setValueAtTime(0.001, start);
+              gain.gain.exponentialRampToValueAtTime(0.24, start + 0.02);
+              gain.gain.exponentialRampToValueAtTime(0.001, start + 0.145);
+              node.connect(gain);
+              gain.connect(alertAudio.destination);
+              node.onended = () => { node.disconnect(); gain.disconnect(); };
+              node.start(start);
+              node.stop(start + 0.15);
+            });
+          };
+          if (alertAudio.state === "running") beep();
+          else alertAudio.resume().then(beep).catch(() => {});
+        } catch { /* visual warning still works */ }
+      }
+
+      function clearScanWarning() {
+        scanWarning.textContent = "";
+        barcodeInput.removeAttribute("aria-invalid");
+      }
+
+      function showScanWarning(message, audible) {
+        scanWarning.textContent = message;
+        barcodeInput.setAttribute("aria-invalid", "true");
+        if (audible) {
+          playScanError();
+          navigator.vibrate?.(220);
+        }
+        barcodeInput.focus();
+        barcodeInput.select();
+      }
+
+      function addLookupResult(key, source, allowAutoPrint = true) {
+        const product = productMap.get(key);
+        if (!product) {
+          setStatus("Danh mục vừa đổi. Hãy tìm lại sản phẩm.", "error");
+          return;
+        }
+        const added = addScannedProduct({...product, barcode: product.barcode || key});
+        if (autoPrint && allowAutoPrint) enqueuePrint(added.id);
+        clearTimeout(searchTimer);
+        barcodeInput.value = "";
+        lookupMode = "manual";
+        clearScanWarning();
+        renderSearchResults([]);
+        setStatus(
+          autoPrint && allowAutoPrint ? `Đã thêm ${product.name} · đang gửi in.` :
+            `Đã thêm ${product.name} vào danh sách.`,
+          "ok"
+        );
+        if (source === "manual") scanList.scrollIntoView({ behavior: "smooth", block: "center" });
+        navigator.vibrate?.([80, 50, 80]);
+        barcodeInput.focus({preventScroll:true});
+      }
+
+      function lookupProduct(value, source) {
+        clearTimeout(searchTimer);
+        const scanned = source === "camera" || source === "reader";
+        lookupMode = scanned ? "scan" : "manual";
+        const query = String(value ?? "").trim();
+        const code = cleanBarcode(query);
+        clearScanWarning();
+        if (!query) {
+          renderSearchResults([]);
           barcodeInput.focus();
           return;
         }
-
-        barcodeSuggestions.hidden=true;
-        const matches=matchedBarcodes(barcode);
-        if(matches.length>1 || (matches.length===1 && matches[0]!==barcode)) {
-          showBarcodeChoices(matches,barcode);
-          setStatus("Vui lòng chọn đúng sản phẩm.", "wait");
+        const exact = matchedBarcodes(code);
+        const rawExact = exact.length === 1 && barcodeIndex.get(code)?.has(exact[0]);
+        if (rawExact) {
+          addLookupResult(exact[0], source);
           return;
         }
-        const product=matches.length?productMap.get(matches[0]):null;
-
-        if (!product) {
-          setStatus(
-            `Không tìm thấy mã ${barcode} trong dữ liệu đã lưu.`,
-            "error"
-          );
-
-          navigator.vibrate?.(220);
-
-          writeLog({
-            notFound: barcode
-          });
-
+        if (exact.length) {
+          lookupMode = "ambiguous";
+          showScanWarning(exact.length > 1
+            ? `Mã ${code} khớp nhiều hàng. Chọn đúng sản phẩm; không tự in.`
+            : `Mã ${code} chỉ khớp khi quy đổi số 0 đầu. Chọn đúng sản phẩm; không tự in.`, false);
+          renderSearchResults(exact, "", false);
           return;
         }
-
-        const addedItem =
-          addScannedProduct(product);
-
-        if (autoPrint) {
-          enqueuePrint(addedItem.id);
+        if (!scanned) {
+          const keys = searchProducts(query);
+          // Preserve Enter for deliberate name/SKU search, but never auto-add a
+          // partial numeric barcode (that could be a scanner with unusual timing).
+          const exactSku = keys.filter(key => productCodes(productMap.get(key))
+            .some(sku => normText(sku) === normText(query)));
+          const exactName = keys.filter(key => normText(productMap.get(key)?.name) === normText(query));
+          if (exactSku.length === 1 && !/^\d+$/.test(code)) addLookupResult(exactSku[0], source);
+          else if (exactName.length === 1 && !/^\d+$/.test(code)) addLookupResult(exactName[0], source);
+          else if (keys.length) setStatus("Chạm vào đúng sản phẩm trong danh sách gợi ý.", "wait");
+          else showScanWarning(`Không tìm thấy “${query}” trong danh mục.`, false);
+          return;
         }
+        renderSearchResults([]);
+        if (!productMap.size) {
+          showScanWarning("Danh mục chưa sẵn sàng. Tải danh mục rồi quét lại.", true);
+          return;
+        }
+        showScanWarning(`MÃ VẠCH KHÔNG KHỚP: ${code}. Quét lại hoặc cập nhật danh mục.`, true);
+        writeLog({ notFound: code, source });
+      }
 
-        barcodeInput.value = "";
-
-        setStatus(
-          `Đã thêm ${product.name} vào danh sách.`,
-          "ok"
-        );
-
-        navigator.vibrate?.([
-          80,
-          50,
-          80
-        ]);
-
-        barcodeInput.focus();
+      let burst = "";
+      let lastKeyAt = -Infinity;
+      let fastGaps = 0;
+      let gapCount = 0;
+      let composing = false;
+      function resetBurst() {
+        burst = "";
+        lastKeyAt = -Infinity;
+        fastGaps = 0;
+        gapCount = 0;
       }
 
       function enqueuePrint(itemId) {
@@ -2260,7 +2279,6 @@
 
             const format=result?.codeResult?.format || "";
             if(["ean","ean_8","upc"].includes(format) && !gtinValid(code)) return;
-            if(code.length<=6 && !matchedBarcodes(code).length) return;
             if (
               !barcodeLooksValid(code)
             ) {
@@ -2281,9 +2299,14 @@
             const now =
               Date.now();
 
+            const matches = matchedBarcodes(code);
+            const candidateKey = matches.length === 1 ? "match:" + matches[0] : "raw:" + code;
+            if (detectedCandidates.size >= 96 && !detectedCandidates.has(candidateKey)) {
+              detectedCandidates.delete(detectedCandidates.keys().next().value);
+            }
             const candidate =
               detectedCandidates.get(
-                code
+                candidateKey
               ) || {
                 count: 0,
                 lastSeen: 0
@@ -2297,20 +2320,19 @@
               candidate.count = 0;
             }
 
+            if (candidate.count && now - candidate.lastSeen < 35) return;
             candidate.count += 1;
             candidate.lastSeen = now;
 
             detectedCandidates.set(
-              code,
+              candidateKey,
               candidate
             );
 
             scannerState.textContent =
               `Đang nhận: ${code}`;
 
-            if (
-              candidate.count < 3
-            ) {
+            if (candidate.count < (matches.length ? 3 : 5)) {
               return;
             }
 
@@ -2325,24 +2347,10 @@
             lastDetectedAt = now;
             scanLocked = true;
 
-            barcodeInput.value = code;
-
-            navigator.vibrate?.([
-              80,
-              40,
-              80
-            ]);
-
             await stopScanner();
-
-            setStatus(
-              `Đã quét mã ${code}.`,
-              "wait"
-            );
-
-            await sleep(80);
-
-            lookupProduct();
+            resetBurst();
+            barcodeInput.value = code;
+            lookupProduct(code, "camera");
           }
         );
 
@@ -2360,6 +2368,10 @@
         scannerStarting = true;
         scanLocked = false;
         detectedCandidates.clear();
+        clearTimeout(searchTimer);
+        clearScanWarning();
+        renderSearchResults([]);
+        resetBurst();
 
         scannerModal.classList
           .add("open");
@@ -2624,7 +2636,7 @@
 
       scanBtn.addEventListener(
         "click",
-        openScanner
+        () => { unlockAlertAudio(); openScanner(); }
       );
 
       closeScannerBtn
@@ -2643,7 +2655,7 @@
 
       checkBtn.addEventListener(
         "click",
-        lookupProduct
+        () => { resetBurst(); lookupProduct(barcodeInput.value, "manual"); }
       );
 
       scanList.addEventListener(
@@ -2678,17 +2690,62 @@
           requestCatalogSync
         );
 
-      barcodeInput.addEventListener(
-        "keydown",
-        event => {
-          if (
-            event.key === "Enter"
-          ) {
-            event.preventDefault();
-            lookupProduct();
-          }
+      barcodeInput.addEventListener("compositionstart", () => {
+        composing = true;
+        resetBurst();
+        clearTimeout(searchTimer);
+        renderSearchResults([]);
+      });
+      barcodeInput.addEventListener("compositionend", () => {
+        composing = false;
+        resetBurst();
+        lookupMode = "manual";
+        searchProducts(barcodeInput.value);
+      });
+      barcodeInput.addEventListener("blur", resetBurst);
+      barcodeInput.addEventListener("paste", resetBurst);
+      barcodeInput.addEventListener("input", event => {
+        lookupMode = "manual";
+        clearScanWarning();
+        clearTimeout(searchTimer);
+        renderSearchResults([]);
+        if (composing || event.isComposing || !barcodeInput.value.trim()) return;
+        searchTimer = setTimeout(() => {
+          if (!composing && lookupMode === "manual") searchProducts(barcodeInput.value);
+        }, 130);
+      });
+      barcodeInput.addEventListener("keydown", event => {
+        if (composing || event.isComposing || event.keyCode === 229) { resetBurst(); return; }
+        if (event.ctrlKey || event.altKey || event.metaKey) { resetBurst(); return; }
+        if (event.repeat) {
+          if (event.key === "Enter") event.preventDefault();
+          return;
         }
-      );
+        const now = performance.now();
+        const elapsed = now - lastKeyAt;
+        if (event.key === "Enter") {
+          event.preventDefault();
+          unlockAlertAudio();
+          const value = barcodeInput.value;
+          const reader = burst.length >= 5 && elapsed <= 500 &&
+            gapCount > 0 && fastGaps / gapCount >= 0.8 &&
+            cleanBarcode(value) === cleanBarcode(burst) &&
+            /^[0-9A-Za-z._/-]{5,64}$/.test(cleanBarcode(burst));
+          resetBurst();
+          if (scannerRunning || scannerStarting || scanLocked) return;
+          lookupProduct(value, reader ? "reader" : "manual");
+          return;
+        }
+        if (event.key === "Shift") return;
+        if (event.key.length !== 1) { resetBurst(); return; }
+        if (elapsed > 80 || barcodeInput.selectionStart !== barcodeInput.selectionEnd) resetBurst();
+        if (burst) {
+          gapCount++;
+          if (elapsed <= 45) fastGaps++;
+        }
+        burst += event.key;
+        lastKeyAt = now;
+      });
 
       if (autoPrintInput) {
         autoPrintInput.checked = autoPrint;
@@ -2720,50 +2777,14 @@
         );
       }
 
-      if (searchInput) {
-        searchInput.addEventListener(
-          "input",
-          () => searchProducts(searchInput.value)
-        );
-
-        searchInput.addEventListener(
-          "keydown",
-          event => {
-            if (event.key !== "Enter") {
-              return;
-            }
-
-            event.preventDefault();
-
-            const first =
-              searchResults?.querySelector(".sr-item");
-
-            if (first) {
-              pickSearchedProduct(
-                first.getAttribute("data-barcode")
-              );
-            }
-          }
-        );
-      }
-
-      if (searchResults) {
-        searchResults.addEventListener(
-          "click",
-          event => {
-            const btn =
-              event.target.closest(".sr-item");
-
-            if (!btn) {
-              return;
-            }
-
-            pickSearchedProduct(
-              btn.getAttribute("data-barcode")
-            );
-          }
-        );
-      }
+      searchResults.addEventListener("click", event => {
+        const button = event.target.closest("[data-product-key]");
+        const result = renderedLookup;
+        if (!button || !searchResults.contains(button) || !result || composing ||
+            result.query !== barcodeInput.value || !result.keys.has(button.dataset.productKey) ||
+            scannerRunning || scannerStarting || scanLocked) return;
+        addLookupResult(button.dataset.productKey, "manual", result.allowAutoPrint);
+      });
 
       document.addEventListener(
         "visibilitychange",
