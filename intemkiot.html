@@ -1773,7 +1773,10 @@
         return `<div class="sr-ph">${escapeHtml(nameInitials(product?.name))}</div>`;
       }
 
-      function renderSearchResults(keys, fallback = "") {
+      let renderedLookup = null;
+
+      function renderSearchResults(keys, fallback = "", allowAutoPrint = true) {
+        renderedLookup = keys.length ? {query: barcodeInput.value, keys: new Set(keys), allowAutoPrint} : null;
         if (!keys.length) {
           searchResults.innerHTML = fallback ? `<div class="sr-empty">${escapeHtml(fallback)}</div>` : "";
           return;
@@ -1945,14 +1948,17 @@
           return;
         }
         const exact = matchedBarcodes(code);
-        if (exact.length === 1) {
+        const rawExact = exact.length === 1 && barcodeIndex.get(code)?.has(exact[0]);
+        if (rawExact) {
           addLookupResult(exact[0], source);
           return;
         }
-        if (exact.length > 1) {
+        if (exact.length) {
           lookupMode = "ambiguous";
-          showScanWarning(`Mã ${code} khớp nhiều hàng. Chọn đúng sản phẩm; không tự in.`, false);
-          renderSearchResults(exact);
+          showScanWarning(exact.length > 1
+            ? `Mã ${code} khớp nhiều hàng. Chọn đúng sản phẩm; không tự in.`
+            : `Mã ${code} chỉ khớp khi quy đổi số 0 đầu. Chọn đúng sản phẩm; không tự in.`, false);
+          renderSearchResults(exact, "", false);
           return;
         }
         if (!scanned) {
@@ -1964,7 +1970,6 @@
           const exactName = keys.filter(key => normText(productMap.get(key)?.name) === normText(query));
           if (exactSku.length === 1 && !/^\d+$/.test(code)) addLookupResult(exactSku[0], source);
           else if (exactName.length === 1 && !/^\d+$/.test(code)) addLookupResult(exactName[0], source);
-          else if (keys.length === 1 && !barcodeLooksValid(code) && !/^\d+$/.test(code)) addLookupResult(keys[0], source);
           else if (keys.length) setStatus("Chạm vào đúng sản phẩm trong danh sách gợi ý.", "wait");
           else showScanWarning(`Không tìm thấy “${query}” trong danh mục.`, false);
           return;
@@ -2688,6 +2693,8 @@
       barcodeInput.addEventListener("compositionstart", () => {
         composing = true;
         resetBurst();
+        clearTimeout(searchTimer);
+        renderSearchResults([]);
       });
       barcodeInput.addEventListener("compositionend", () => {
         composing = false;
@@ -2701,10 +2708,10 @@
         lookupMode = "manual";
         clearScanWarning();
         clearTimeout(searchTimer);
-        if (composing || event.isComposing) return;
-        if (!barcodeInput.value.trim()) renderSearchResults([]);
-        else searchTimer = setTimeout(() => {
-          if (lookupMode === "manual") searchProducts(barcodeInput.value);
+        renderSearchResults([]);
+        if (composing || event.isComposing || !barcodeInput.value.trim()) return;
+        searchTimer = setTimeout(() => {
+          if (!composing && lookupMode === "manual") searchProducts(barcodeInput.value);
         }, 130);
       });
       barcodeInput.addEventListener("keydown", event => {
@@ -2720,7 +2727,7 @@
           event.preventDefault();
           unlockAlertAudio();
           const value = barcodeInput.value;
-          const reader = burst.length >= 5 && elapsed <= 100 &&
+          const reader = burst.length >= 5 && elapsed <= 500 &&
             gapCount > 0 && fastGaps / gapCount >= 0.8 &&
             cleanBarcode(value) === cleanBarcode(burst) &&
             /^[0-9A-Za-z._/-]{5,64}$/.test(cleanBarcode(burst));
@@ -2772,8 +2779,11 @@
 
       searchResults.addEventListener("click", event => {
         const button = event.target.closest("[data-product-key]");
-        if (!button) return;
-        addLookupResult(button.dataset.productKey, "manual", lookupMode !== "ambiguous");
+        const result = renderedLookup;
+        if (!button || !searchResults.contains(button) || !result || composing ||
+            result.query !== barcodeInput.value || !result.keys.has(button.dataset.productKey) ||
+            scannerRunning || scannerStarting || scanLocked) return;
+        addLookupResult(button.dataset.productKey, "manual", result.allowAutoPrint);
       });
 
       document.addEventListener(
