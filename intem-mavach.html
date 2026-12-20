@@ -133,8 +133,11 @@ function list(){
  render();
 }
 function render(){
- const p=rows().find(x=>x.code===selected),mode=$('mode').value,weight=mode==='weight',g=$('grams').value.trim(), needBasis=Boolean(p && weight && active().data && !/^(kg|キロ)$/i.test(p.unit));
- $('weightCtl').hidden=!p||!weight;$('mode').disabled=!p;
+ const p=rows().find(x=>x.code===selected), knownWeighed=Boolean(active().data&&p&&/^(kg|キロ)$/i.test(p.unit));
+ if(knownWeighed)$('mode').value='weight';
+ const mode=$('mode').value,weight=mode==='weight',g=$('grams').value.trim(),needBasis=Boolean(p&&weight&&active().data&&!knownWeighed);
+ $('weightCtl').hidden=!p||!weight;$('mode').disabled=!p||knownWeighed;
+ $('mode').title=knownWeighed?'Hàng KiotViet có đơn vị kg nên không thể in như hàng theo cái.':'';
  for(const b of $('weights').children){const yes=b.dataset.g===g;b.classList.toggle('selected',yes);b.setAttribute('aria-pressed',String(yes));}
  $('name').textContent=p?.name??'Chưa chọn sản phẩm';
  const v=p&&!needBasis?valuation(p.price,g,mode):null;
