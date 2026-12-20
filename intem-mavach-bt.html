@@ -21,13 +21,19 @@
 <label for="mode">Cách bán</label><select id="mode"><option value="unit">Theo cái · giá cố định</option><option value="weight">Theo cân · giá trên kg</option></select>
 <div id="weightCtl"><div class="weights" id="weights"></div><label for="grams">Hoặc nhập số gram chính xác</label><input id="grams" type="text" inputmode="numeric" autocomplete="off" placeholder="VD: 1150"><small>Cân nặng tịnh, không tính bao bì.</small></div>
 <div class="sheet" aria-live="polite"><small>TEM ĐANG SOẠN</small><p><strong id="name"></strong></p><p id="calc"></p><div id="total" class="total"></div><p id="codes"></p><p id="notice" class="warning"></p></div><section class="form-foot" id="bt-pilot" aria-labelledby="bt-title">
-<h2 id="bt-title">Thử Bluetooth trực tiếp · MUNBYN ITPP130B</h2>
-<p>Chạy từ Chrome Android, không đi qua VP. Bản thử chỉ gửi một tem mẫu <strong>TEST</strong>, không dùng dữ liệu sản phẩm.</p>
+<h2 id="bt-title">In Bluetooth trực tiếp · MUNBYN ITPP130B</h2>
+<p>Chrome Android gửi thẳng đến máy in, không qua VP. Mỗi lần bấm In chỉ gửi một tem đang chọn.</p>
+<button type="button" class="primary" id="bt-one" disabled>In 1 tem Bluetooth</button>
+<p id="bt-gate" class="warning" aria-live="polite"></p>
+<p id="bt-weighed" class="warning" hidden>Tem cân có khối lượng và tiền, nhưng chưa có mã cân KiotViet. Không dùng tem này để quét ra giá tại quầy.</p>
+<p><output id="bt-job" aria-live="polite"></output></p>
+<button type="button" id="bt-ack" hidden>Đã kiểm tra tem, mở khóa in</button>
+<details open id="bt-setup"><summary>Máy in và giấy</summary>
 <div class="editor-two form-foot"><button type="button" id="bt-choose">Kết nối ITPP130B</button><button type="button" id="bt-drop" disabled>Ngắt kết nối</button></div>
 <label for="bt-gap">Khe giữa hai tem (mm, đo theo chiều chạy)</label><select id="bt-gap"><option value="">Chọn khe đã đo</option><option value="2">2,0 mm</option><option value="2.5">2,5 mm</option><option value="3">3,0 mm</option><option value="3.5">3,5 mm</option><option value="4">4,0 mm</option></select>
-<label for="bt-paper"><input type="checkbox" id="bt-paper" style="vertical-align:middle;width:22px;min-height:22px"> Đúng cuộn tem 40 mm ngang × 30 mm theo chiều chạy; máy đang rảnh.</label>
-<button type="button" class="primary" id="bt-one" disabled>In 1 tem thử</button>
+<label for="bt-paper"><input type="checkbox" id="bt-paper" style="vertical-align:middle;width:22px;min-height:22px"> Đúng cuộn tem 40 mm ngang × 30 mm theo chiều chạy.</label>
 <p><output id="bt-status" aria-live="polite">Chưa kết nối Bluetooth.</output></p>
+</details>
 </section>
 </section></div>
 
@@ -281,7 +287,7 @@ function drawPlate(){
  $('label-state').textContent=data.test?'TEM THỬ · không bán':data.weighed?'Chưa có mã cân':'Dùng mã vạch gốc';
  const error=printGate(data);$('share-pdf').disabled=Boolean(error)||shareBusy;$('download-pdf').disabled=Boolean(error);$('browser-print').disabled=Boolean(error);
  $('print-status').textContent=error||'';
-
+ window.dispatchEvent(new Event('label-output-change'));
 }
 function syncControls(){
  $('paper-w').value=plate.w;$('paper-h').value=plate.h;
@@ -469,11 +475,11 @@ sync();
 
 </script>
 <script>
-// Scratch-only interoperability code, not wired to a device.
+// Bounded, physically tested ITPP130B label geometry and transport.
 // Exact tested ITPP130B community driver: sebadel/itpp130b-ble at ee0c1282, MIT.
 // TSPL BITMAP dimensions are bytes-per-row × dots. Independent vendor-derived
 // filter and the community BLE filter prove inverted PBM polarity: zero is black.
-// Fixed synthetic one label. No user-controlled command text or copy count.
+// One 40 x 30 mm bitmap per explicit click. No user-controlled command text or copy count.
 const widthMm=40,heightMm=30,width=320,height=240,stride=40;
 const ascii=new TextEncoder();
 const encoded=s=>ascii.encode(s);
@@ -482,12 +488,12 @@ const concat=(...pieces)=>{
  for(const p of pieces){out.set(p,pos);pos+=p.length;}return out;
 };
 const POPCOUNT=Uint8Array.from({length:256},(_,i)=>i.toString(2).replace(/0/g,'').length);
-function buildCanary(pbmBlackIsOne,gapMm){
+function buildLabel(pbmBlackIsOne,gapMm){
  if(!(pbmBlackIsOne instanceof Uint8Array)||pbmBlackIsOne.length!==stride*height)
   throw new Error('expected 40x30 mm, 320x240, 203 dpi, exact 9,600 bytes');
  if(![2,2.5,3,3.5,4].includes(gapMm))throw new Error('measure a 2–4 mm die-cut label gap first');
  let dark=0;for(const v of pbmBlackIsOne)dark+=POPCOUNT[v];
- if(dark<100||dark>width*height*.2)throw new Error('synthetic ink coverage outside conservative single-label limit');
+ if(dark<100||dark>width*height*.2)throw new Error('label ink coverage outside conservative single-label limit');
  const parts=[{commit:false,bytes:encoded('SIZE 40 mm,30 mm\r\nGAP '+gapMm+' mm,0 mm\r\nCLS\r\n')}];
  for(let y=0;y<height;y+=100){
   const rows=Math.min(100,height-y),receipt=pbmBlackIsOne.slice(y*stride,(y+rows)*stride);
@@ -499,33 +505,70 @@ function buildCanary(pbmBlackIsOne,gapMm){
 }
 
 'use strict';
-// Public manufacturer mapping: https://editor.munbyn.com/static/js/app.c20330c2.js
-// ITPP130B -> [primary service, notify, data write, second write]. The exact-model
-// MIT sebadel/itpp130b-ble backend also recognizes the first ISSC write for TSPL.
+// Public manufacturer ITPP130B mapping in editor.munbyn.com/static/js/app.c20330c2.js.
+// Only the verified ISSC data path is written to; no Bluetooth notification subscription.
 const BT_SERVICE='49535343-fe7d-4ae5-8fa9-9fafd205e455';
 const BT_NOTIFY='49535343-1e4d-4bd9-ba61-23c647249616';
 const BT_WRITE='49535343-8841-43f4-a8d4-ecbe34729bb3';
 const BT_SECOND='49535343-6daa-4d02-abf6-19569aca69fe';
-const BT_LATCH='tngon-itpp130b-bt-single-canary-v1';
+const BT_RECORD='tngon-itpp130b-bt-print-record-v2';
+const BT_GAP_KEY='tngon-itpp130b-paper-gap-v1';
 const BT_LOCK='tngon-itpp130b-bt-canary-lock-v1';
 const BT_MODEL=/^ITPP130B(?:[-_ ]?(?:LE|[0-9A-F]{4,12})){0,2}$/i;
-const BT_PACKET=20;
-const BT_PAUSE_MS=10;
-const BT_STRIP_PAUSE_MS=100;
-const btChoose=$('bt-choose'),btOne=$('bt-one'),btDrop=$('bt-drop'),btStatus=$('bt-status');
-let btDevice=null,btChar=null,btMode='',btBusy=false,btSentHere=false;
-const btOK=()=>window.isSecureContext&&typeof navigator.bluetooth?.requestDevice==='function'&&typeof navigator.locks?.request==='function';
+const BT_PACKET=20,BT_PAUSE_MS=10,BT_STRIP_PAUSE_MS=100,BT_COOLDOWN=1600;
+const BT_GAPS=[2,2.5,3,3.5,4];
+const btChoose=$('bt-choose'),btOne=$('bt-one'),btDrop=$('bt-drop'),btStatus=$('bt-status'),btJob=$('bt-job'),btClearBtn=$('bt-ack');
+let btDevice=null,btLastDevice=null,btChar=null,btMode='',btBusy=false,btOwnOperation=false,btCooldown=null;
+const btOK=()=>window.isSecureContext&&typeof navigator.bluetooth?.requestDevice==='function'&&typeof navigator.locks?.request==='function'&&typeof crypto?.randomUUID==='function';
 const btTell=s=>{btStatus.textContent=s;};
-function btStorageOK(){
- try{return localStorage.getItem(BT_LATCH)===null;}catch{return false;}
+function btRecord(){
+ try{
+  const raw=localStorage.getItem(BT_RECORD);
+  if(raw===null)return {state:'none'};
+  const r=JSON.parse(raw);
+  if(!['sending','uncertain','sent'].includes(r?.state)||typeof r.id!=='string'||!Number.isFinite(r.time))return {state:'invalid'};
+  return r;
+ }catch{return {state:'unreadable'};}
+}
+function btWriteRecord(state,id){
+ localStorage.setItem(BT_RECORD,JSON.stringify({state,id,time:Date.now()}));
+}
+const btConnected=()=>Boolean(btDevice?.gatt?.connected&&btChar&&btMode);
+function btGate(){
+ if(plate.w!==40||plate.h!==30)return 'Bluetooth mới kiểm chứng khổ 40 × 30 mm. Chọn đúng khổ hoặc dùng PDF.';
+ const d=dataForLabel(),e=printGate(d);
+ if(e)return e;
+ if(!d.test&&!d.weighed&&!d.barcode)return 'Hàng bán theo cái cần mã vạch gốc đã kiểm tra. Có thể dùng PDF cho tem không mã.';
+ if(!d.test&&!d.weighed&&!plate.fields.some(f=>f.k==='barcode'))return 'Thêm ô mã vạch vào mẫu để in tem sản phẩm.';
+ return '';
 }
 function btRender(){
- const supported=btOK(),connected=Boolean(btDevice?.gatt?.connected&&btChar&&btMode);
- btChoose.disabled=!supported||btBusy||connected||btSentHere;
+ const supported=btOK(),connected=btConnected(),record=btRecord(),gate=btGate();
+ const hold=['sending','uncertain','invalid','unreadable'].includes(record.state);
+ const wait=record.state==='sent'?Math.max(0,Math.min(BT_COOLDOWN,record.time+BT_COOLDOWN-Date.now())):0;
+ const gap=Number($('bt-gap').value);
+ btChoose.textContent=btLastDevice&&!connected?'Nối lại ITPP130B':'Kết nối ITPP130B';
+ btChoose.disabled=!supported||btBusy||connected;
  btDrop.disabled=!connected||btBusy;
- btOne.disabled=!supported||!connected||btBusy||btSentHere||!btStorageOK()||!$('bt-paper').checked||!$('bt-gap').value;
+ btOne.disabled=!supported||!connected||btBusy||Boolean(gate)||hold||wait>0||!$('bt-paper').checked||!BT_GAPS.includes(gap);
+ $('bt-gap').disabled=btBusy;$('bt-paper').disabled=btBusy;
+ btClearBtn.hidden=!hold||record.state==='unreadable'||btOwnOperation;
+ btClearBtn.disabled=btBusy;
+ $('bt-gate').textContent=gate;
+ $('bt-weighed').hidden=!(dataForLabel().weighed&&!dataForLabel().test);
+ if(record.state==='sending')btJob.textContent=btOwnOperation?'Đang gửi đúng một tem qua Bluetooth…':'Một lệnh đang gửi hoặc bị dừng giữa chừng. Chưa biết giấy đã ra hay chưa.';
+ else if(record.state==='uncertain'||record.state==='invalid')btJob.textContent='Lệnh cũ chưa rõ kết quả. Nhìn máy và giấy, rồi xác nhận đã kiểm tra trước khi được in tiếp.';
+ else if(record.state==='unreadable')btJob.textContent='Không đọc được khóa chống gửi trùng. Chưa gửi lệnh.';
+ else if(record.state==='sent')btJob.textContent='Đã gửi dữ liệu của 1 tem qua Bluetooth. Kiểm tra tem ra ở máy; trang không xác nhận được giấy đã in.';
+ else btJob.textContent='';
+ if(btCooldown!==null) clearTimeout(btCooldown);
+ btCooldown=wait>0?setTimeout(btRender,wait+20):null;
 }
-function btClear(){
+try{
+ const saved=Number(localStorage.getItem(BT_GAP_KEY));
+ if(BT_GAPS.includes(saved))$('bt-gap').value=String(saved);
+}catch{}
+function btClearLink(){
  const prev=btDevice;btDevice=null;btChar=null;btMode='';
  try{if(prev?.gatt?.connected)prev.gatt.disconnect();}catch{}
 }
@@ -537,19 +580,19 @@ function btTime(p,limit){
 }
 btChoose.onclick=async()=>{
  if(btChoose.disabled||btBusy)return;
- btBusy=true;btRender();btTell('Chọn đúng ITPP130B của quầy; chưa gửi dữ liệu in.');
+ btBusy=true;btRender();btTell('Đang kiểm tra máy in. Chưa gửi dữ liệu in.');
  let selected=null;
  try{
-  // Must remain on the operator's click; do not use acceptAllDevices.
-  selected=await navigator.bluetooth.requestDevice({
+  // Existing granted device can reconnect directly; chooser is only opened on a tap.
+  selected=btLastDevice||await navigator.bluetooth.requestDevice({
    filters:[{namePrefix:'ITPP130B'},{namePrefix:'itpp130b'}],optionalServices:[BT_SERVICE]
   });
   if(!BT_MODEL.test(selected?.name??'')||!selected?.gatt)throw Error('device mismatch');
   btDevice=selected;
   selected.addEventListener('gattserverdisconnected',()=>{
    if(btDevice!==selected)return;
-   btClear();
-   if(!btBusy)btTell(btSentHere?'Bluetooth đã ngắt. Kiểm tra tem thực tế trước khi làm tiếp.':'Đã ngắt Bluetooth. Chưa gửi tem.');
+   btClearLink();
+   if(!btBusy)btTell('Bluetooth đã ngắt. Bấm Nối lại khi cần in tiếp.');
    btRender();
   },{once:true});
   const connecting=selected.gatt.connect();
@@ -563,17 +606,16 @@ btChoose.onclick=async()=>{
   if(writer.properties?.write&&typeof writer.writeValueWithResponse==='function')btMode='writeValueWithResponse';
   else if(writer.properties?.writeWithoutResponse&&typeof writer.writeValueWithoutResponse==='function')btMode='writeValueWithoutResponse';
   else throw Error('write not supported');
-  btChar=writer;
-  btTell('Đã khớp dịch vụ Bluetooth của ITPP130B. Chưa gửi tem. Kiểm tra giấy 40 × 30 mm và khe giấy trước khi in thử.');
+  btChar=writer;btLastDevice=selected;
+  btTell('Đã kết nối đúng ITPP130B. Chưa gửi tem.');
  }catch(e){
-  btClear();
-  btTell(e?.name==='NotFoundError'&&!selected?'Chưa chọn được máy in. Kiểm tra đúng tên ITPP130B trong danh sách Chrome.':'Không xác nhận được đúng dịch vụ Bluetooth của ITPP130B. Không gửi dữ liệu in.');
+  btClearLink();btLastDevice=null;
+  btTell(e?.name==='NotFoundError'&&!selected?'Chưa chọn được máy in. Chọn ITPP130B trong danh sách Chrome.':'Chưa nối được đúng ITPP130B. Bấm Kết nối để chọn lại; chưa gửi tem.');
  }finally{btBusy=false;btRender();}
 };
-btDrop.onclick=()=>{if(!btDrop.disabled){btClear();btTell('Đã ngắt Bluetooth.');btRender();}};
-function btFixture(){
- const synthetic={name:'MUNBYN TEST',price:'40 × 30',weight:'',unit:'',code:'TEST',barcode:'TEST',test:true};
- const cv=canvasLabel(synthetic,seed(40,30));
+btDrop.onclick=()=>{if(!btDrop.disabled){btClearLink();btTell('Đã ngắt Bluetooth. Có thể nối lại từ nút phía trên.');btRender();}};
+function btRaster(data,layout){
+ const cv=canvasLabel(data,layout);
  if(cv.width!==width||cv.height!==height)throw Error('raster dimensions');
  const pixels=cv.getContext('2d').getImageData(0,0,width,height).data,blob=new Uint8Array(stride*height);
  for(let y=0;y<height;y++)for(let x=0;x<width;x++)if(pixels[(y*width+x)*4]<165)blob[y*stride+(x>>3)]|=128>>(x%8);
@@ -595,28 +637,61 @@ async function btSend(parts,device,writer,mode,onStart){
 }
 btOne.onclick=async()=>{
  if(btOne.disabled||btBusy)return;
- btBusy=true;btRender(); let attempted=false;
+ // Snapshot only today's displayed label at the explicit click. No print from a selector/input event.
+ const data=dataForLabel(),layout=JSON.parse(JSON.stringify(plate)),gap=Number($('bt-gap').value);
+ const target=btDevice,writer=btChar,mode=btMode;
+ btBusy=true;btRender();let attempted=false,id;
  try{
+  if(btGate()||!target?.gatt?.connected||!writer||!mode)throw Error('invalid print state');
+  const parts=buildLabel(btRaster(data,layout),gap);
   await navigator.locks.request(BT_LOCK,{ifAvailable:true},async lock=>{
-   if(!lock){btTell('Một tab khác đang kiểm tra. Chưa gửi tem ở tab này.');return;}
-   if(!btStorageOK()){btTell('Đã có lệnh thử hoặc không lưu được khóa chống lặp. Không gửi tem khác.');return;}
-   const parts=buildCanary(btFixture(),Number($('bt-gap').value));
-   const target=btDevice,writer=btChar,mode=btMode;
-   if(!target?.gatt?.connected||!writer||!mode||!$('bt-paper').checked)throw Error('not connected');
-   btTell('Đang gửi đúng một tem TEST qua Bluetooth…');
+   if(!lock){btTell('Một tab khác đang in. Chưa gửi tem từ tab này.');return;}
+   const record=btRecord();
+   if(['sending','uncertain','invalid','unreadable'].includes(record.state))return;
+   if(record.state==='sent'&&Date.now()<record.time+BT_COOLDOWN)return;
+   if(target!==btDevice||!target.gatt.connected)throw Error('not connected');
+   id=crypto.randomUUID();
    await btSend(parts,target,writer,mode,()=>{
-    localStorage.setItem(BT_LATCH,'used');btSentHere=true;attempted=true;
+    btWriteRecord('sending',id);
+    attempted=true;btOwnOperation=true;btRender();
    });
-   btTell('Đã gửi dữ liệu cho máy qua Bluetooth. Chưa xác nhận tem ra: kiểm tra đúng một tem TEST, quét mã và đo khổ.');
+   btWriteRecord('sent',id);
   });
  }catch{
-  if(attempted){btClear();btTell('Gửi Bluetooth bị gián đoạn. Có thể máy đã nhận một phần hoặc đã in; không tự gửi lại. Kiểm tra giấy và máy trước.');}
-  else btTell('Chưa gửi tem. Kiểm tra kết nối, giấy và quyền lưu của Chrome.');
- }finally{btBusy=false;btRender();}
+  if(attempted){
+   try{btWriteRecord('uncertain',id);}catch{} // pre-write sending state still requires inspection
+   btClearLink();btTell('Bluetooth bị gián đoạn. Không gửi lại tự động; kiểm tra máy trước.');
+  }else btTell('Chưa gửi tem. Kiểm tra kết nối, khổ giấy, bố cục hoặc quyền lưu của Chrome.');
+ }finally{btOwnOperation=false;btBusy=false;btRender();}
 };
-for(const id of ['bt-gap','bt-paper'])$(id).onchange=btRender;
-window.addEventListener('storage',btRender);
+btClearBtn.onclick=async()=>{
+ if(btClearBtn.hidden||btClearBtn.disabled||btBusy)return;
+ if(!window.confirm('Chỉ tiếp tục nếu đã kiểm tra máy in và tem của lệnh trước. Thao tác này không hủy lệnh cũ và không tự in lại.'))return;
+ btBusy=true;btRender();
+ try{
+  await navigator.locks.request(BT_LOCK,{ifAvailable:true},async lock=>{
+   if(!lock){btTell('Tab khác vẫn đang làm việc. Chưa mở khóa.');return;}
+   if(['sending','uncertain','invalid'].includes(btRecord().state)){
+    localStorage.removeItem(BT_RECORD);btTell('Đã ghi nhận đã kiểm tra máy. Chưa gửi tem mới.');
+   }
+  });
+ }catch{btTell('Không mở khóa được. Kiểm tra quyền lưu của Chrome.');}
+ finally{btBusy=false;btRender();}
+};
+$('bt-gap').onchange=()=>{try{
+ const n=Number($('bt-gap').value);
+ if(BT_GAPS.includes(n))localStorage.setItem(BT_GAP_KEY,String(n));
+ else localStorage.removeItem(BT_GAP_KEY);
+}catch{}btRender();};
+$('bt-paper').onchange=btRender;
+window.addEventListener('storage',e=>{if(e.key===BT_RECORD||e.key===null)btRender();});
+window.addEventListener('label-output-change',btRender);
 btRender();
-if(!btOK())btTell('Trình duyệt này không cấp Web Bluetooth cho trang. Thử Chrome trực tiếp trên Android; iPhone vẫn có đường PDF/Chia sẻ.');
-else if(!btStorageOK())btTell('Đã dùng lượt thử của trang hoặc chế độ lưu bị chặn. Không có nút tự in lại.');
+if(!btOK())btTell('Trình duyệt này không cấp Web Bluetooth cho trang. Thử Chrome trực tiếp trên Android; iPhone có đường PDF/Chia sẻ.');
+else if(typeof navigator.bluetooth.getDevices==='function'){
+ void navigator.bluetooth.getDevices().then(devices=>{
+  const matches=devices.filter(d=>BT_MODEL.test(d.name??'')&&d.gatt);
+  if(!btBusy&&!btDevice&&!btLastDevice&&matches.length===1){btLastDevice=matches[0];btRender();}
+ },()=>{});
+}
 </script></html>
