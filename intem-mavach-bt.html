@@ -31,7 +31,8 @@
 <details open id="bt-setup"><summary>Máy in và giấy</summary>
 <div class="editor-two form-foot"><button type="button" id="bt-choose">Kết nối ITPP130B</button><button type="button" id="bt-drop" disabled>Ngắt kết nối</button></div>
 <label for="bt-gap">Khe giữa hai tem (mm, đo theo chiều chạy)</label><select id="bt-gap"><option value="">Chọn khe đã đo</option><option value="2">2,0 mm</option><option value="2.5">2,5 mm</option><option value="3">3,0 mm</option><option value="3.5">3,5 mm</option><option value="4">4,0 mm</option></select>
-<label for="bt-paper"><input type="checkbox" id="bt-paper" style="vertical-align:middle;width:22px;min-height:22px"> Đúng cuộn tem 40 mm ngang × 30 mm theo chiều chạy.</label>
+<label for="bt-speed">Chế độ gửi Bluetooth</label><select id="bt-speed"><option value="stable">Tiêu chuẩn</option><option value="fast">Nhanh (thử nghiệm)</option></select>
+<p class="muted">Chế độ Nhanh bỏ phần nền trắng khi gửi, không đổi kích thước hay tốc độ cơ của máy in.</p><label for="bt-paper"><input type="checkbox" id="bt-paper" style="vertical-align:middle;width:22px;min-height:22px"> Đúng cuộn tem 40 mm ngang × 30 mm theo chiều chạy.</label>
 <p><output id="bt-status" aria-live="polite">Chưa kết nối Bluetooth.</output></p>
 </details>
 </section>
@@ -488,20 +489,59 @@ const concat=(...pieces)=>{
  for(const p of pieces){out.set(p,pos);pos+=p.length;}return out;
 };
 const POPCOUNT=Uint8Array.from({length:256},(_,i)=>i.toString(2).replace(/0/g,'').length);
-function buildLabel(pbmBlackIsOne,gapMm){
+function buildLabel(pbmBlackIsOne,gapMm,profile='stable'){
  if(!(pbmBlackIsOne instanceof Uint8Array)||pbmBlackIsOne.length!==stride*height)
   throw new Error('expected 40x30 mm, 320x240, 203 dpi, exact 9,600 bytes');
  if(![2,2.5,3,3.5,4].includes(gapMm))throw new Error('measure a 2–4 mm die-cut label gap first');
- let dark=0;for(const v of pbmBlackIsOne)dark+=POPCOUNT[v];
+ const active=[];
+ let dark=0;
+ for(let y=0;y<height;y++){
+  let left=stride,right=-1;
+  for(let x=0;x<stride;x++){
+   const v=pbmBlackIsOne[y*stride+x];dark+=POPCOUNT[v];
+   if(v){left=Math.min(left,x);right=x;}
+  }
+  if(right!==-1)active.push({y,left,right});
+ }
  if(dark<100||dark>width*height*.2)throw new Error('label ink coverage outside conservative single-label limit');
- const parts=[{commit:false,bytes:encoded('SIZE 40 mm,30 mm\r\nGAP '+gapMm+' mm,0 mm\r\nCLS\r\n')}];
- for(let y=0;y<height;y+=100){
-  const rows=Math.min(100,height-y),receipt=pbmBlackIsOne.slice(y*stride,(y+rows)*stride);
-  for(let i=0;i<receipt.length;i++)receipt[i]^=255;
-  parts.push({commit:false,bytes:concat(encoded('BITMAP 0,'+y+','+stride+','+rows+',0,'),receipt,encoded('\r\n'))});
+ const hint='SIZE 40 mm,30 mm\r\nGAP '+gapMm+' mm,0 mm\r\nCLS\r\n';
+ const full=[0,100,200].map(y=>({x0:0,x1:stride-1,y,rows:Math.min(100,height-y)}));
+ const command=r=>'BITMAP '+r.x0*8+','+r.y+','+(r.x1-r.x0+1)+','+r.rows+',0,';
+ const packetCount=r=>Math.ceil((command(r).length+(r.x1-r.x0+1)*r.rows+2)/BT_PACKET);
+ const estimate=r=>packetCount(r)*BT_PAUSE_MS+BT_STRIP_PAUSE_MS;
+ const fullCost=full.reduce((a,r)=>a+estimate(r),0);
+ let bounds=full,chosen='stable';
+ if(profile==='fast'){
+  // DP chooses at most the verified three strips, each <= 100 rows, nonoverlapping.
+  // X starts and widths are byte-aligned; CLS makes omitted white rows/columns identical.
+  const n=active.length,dp=Array.from({length:4},()=>Array(n+1).fill(Infinity));
+  const pick=Array.from({length:4},()=>Array(n).fill(null));
+  for(let k=0;k<=3;k++)dp[k][n]=0;
+  for(let k=1;k<=3;k++)for(let i=n-1;i>=0;i--){
+   let x0=stride,x1=-1;
+   for(let j=i;j<n&&active[j].y-active[i].y<100;j++){
+    x0=Math.min(x0,active[j].left);x1=Math.max(x1,active[j].right);
+    const r={x0,x1,y:active[i].y,rows:active[j].y-active[i].y+1};
+    const cost=estimate(r)+dp[k-1][j+1];
+    if(cost<dp[k][i]){dp[k][i]=cost;pick[k][i]={r,next:j+1};}
+   }
+  }
+  if(dp[3][0]<fullCost){
+   const compact=[];
+   for(let i=0,k=3;i<n&&k>0;k--){
+    const p=pick[k][i];if(!p)break;compact.push(p.r);i=p.next;
+    if(i===n){bounds=compact;chosen='fast';}
+   }
+  }
+ }
+ const parts=[{commit:false,bytes:encoded(hint)}];
+ for(const r of bounds){
+  const rowBytes=r.x1-r.x0+1,block=new Uint8Array(rowBytes*r.rows);
+  for(let row=0;row<r.rows;row++)for(let x=0;x<rowBytes;x++)block[row*rowBytes+x]=pbmBlackIsOne[(r.y+row)*stride+r.x0+x]^255;
+  parts.push({commit:false,bytes:concat(encoded(command(r)),block,encoded('\r\n'))});
  }
  parts.push({commit:true,bytes:encoded('PRINT 1\r\n')});
- return parts;
+ return {parts,profile:chosen};
 }
 
 'use strict';
@@ -519,6 +559,7 @@ const BT_PACKET=20,BT_PAUSE_MS=10,BT_STRIP_PAUSE_MS=100,BT_COOLDOWN=1600;
 const BT_GAPS=[2,2.5,3,3.5,4];
 const btChoose=$('bt-choose'),btOne=$('bt-one'),btDrop=$('bt-drop'),btStatus=$('bt-status'),btJob=$('bt-job'),btClearBtn=$('bt-ack');
 let btDevice=null,btLastDevice=null,btChar=null,btMode='',btBusy=false,btOwnOperation=false,btCooldown=null;
+let btTiming=null;
 const btOK=()=>window.isSecureContext&&typeof navigator.bluetooth?.requestDevice==='function'&&typeof navigator.locks?.request==='function'&&typeof crypto?.randomUUID==='function';
 const btTell=s=>{btStatus.textContent=s;};
 function btRecord(){
@@ -551,7 +592,7 @@ function btRender(){
  btChoose.disabled=!supported||btBusy||connected;
  btDrop.disabled=!connected||btBusy;
  btOne.disabled=!supported||!connected||btBusy||Boolean(gate)||hold||wait>0||!$('bt-paper').checked||!BT_GAPS.includes(gap);
- $('bt-gap').disabled=btBusy;$('bt-paper').disabled=btBusy;
+ $('bt-gap').disabled=btBusy;$('bt-paper').disabled=btBusy;$('bt-speed').disabled=btBusy;
  btClearBtn.hidden=!hold||record.state==='unreadable'||btOwnOperation;
  btClearBtn.disabled=btBusy;
  $('bt-gate').textContent=gate;
@@ -559,7 +600,11 @@ function btRender(){
  if(record.state==='sending')btJob.textContent=btOwnOperation?'Đang gửi đúng một tem qua Bluetooth…':'Một lệnh đang gửi hoặc bị dừng giữa chừng. Chưa biết giấy đã ra hay chưa.';
  else if(record.state==='uncertain'||record.state==='invalid')btJob.textContent='Lệnh cũ chưa rõ kết quả. Nhìn máy và giấy, rồi xác nhận đã kiểm tra trước khi được in tiếp.';
  else if(record.state==='unreadable')btJob.textContent='Không đọc được khóa chống gửi trùng. Chưa gửi lệnh.';
- else if(record.state==='sent')btJob.textContent='Đã gửi dữ liệu của 1 tem qua Bluetooth. Kiểm tra tem ra ở máy; trang không xác nhận được giấy đã in.';
+ else if(record.state==='sent'){
+  const t=record.id===btTiming?.id?btTiming:null;
+  const measured=t?' Gửi dữ liệu: '+nf.format(Math.round(t.ms/100)/10)+' giây · '+t.packets+' gói · '+(t.profile==='fast'?'Nhanh':'Tiêu chuẩn')+'.':'';
+  btJob.textContent='Đã gửi dữ liệu của 1 tem qua Bluetooth.'+measured+' Kiểm tra tem ra ở máy; trang không xác nhận được giấy đã in.';
+ }
  else btJob.textContent='';
  if(btCooldown!==null) clearTimeout(btCooldown);
  btCooldown=wait>0?setTimeout(btRender,wait+20):null;
@@ -623,27 +668,31 @@ function btRaster(data,layout){
 }
 async function btSend(parts,device,writer,mode,onStart){
  const deadline=performance.now()+45000;
+ let started=null,packets=0,bytes=0;
  for(let i=0;i<parts.length;i++){
   const part=parts[i];
   if(part.commit&&(i!==parts.length-1||part.bytes.length>=BT_PACKET))throw Error('invalid print commit');
   for(let offset=0;offset<part.bytes.length;offset+=BT_PACKET){
    if(!device.gatt.connected||performance.now()>deadline)throw Error('link lost');
-   if(i===0&&offset===0)onStart();
-   await btTime(writer[mode](part.bytes.subarray(offset,offset+BT_PACKET)),1500);
+   if(i===0&&offset===0){onStart();started=performance.now();}
+   const packet=part.bytes.subarray(offset,offset+BT_PACKET);
+   await btTime(writer[mode](packet),1500);
+   packets++;bytes+=packet.length;
    if(mode==='writeValueWithoutResponse')await btDelay(BT_PAUSE_MS);
   }
   if(i<parts.length-1&&i>0)await btDelay(BT_STRIP_PAUSE_MS);
  }
+ return {ms:performance.now()-started,packets,bytes};
 }
 btOne.onclick=async()=>{
  if(btOne.disabled||btBusy)return;
  // Snapshot only today's displayed label at the explicit click. No print from a selector/input event.
  const data=dataForLabel(),layout=JSON.parse(JSON.stringify(plate)),gap=Number($('bt-gap').value);
- const target=btDevice,writer=btChar,mode=btMode;
+ const target=btDevice,writer=btChar,mode=btMode,profile=$('bt-speed').value==='fast'?'fast':'stable';
  btBusy=true;btRender();let attempted=false,id;
  try{
   if(btGate()||!target?.gatt?.connected||!writer||!mode)throw Error('invalid print state');
-  const parts=buildLabel(btRaster(data,layout),gap);
+  const plan=buildLabel(btRaster(data,layout),gap,profile);
   await navigator.locks.request(BT_LOCK,{ifAvailable:true},async lock=>{
    if(!lock){btTell('Một tab khác đang in. Chưa gửi tem từ tab này.');return;}
    const record=btRecord();
@@ -651,10 +700,11 @@ btOne.onclick=async()=>{
    if(record.state==='sent'&&Date.now()<record.time+BT_COOLDOWN)return;
    if(target!==btDevice||!target.gatt.connected)throw Error('not connected');
    id=crypto.randomUUID();
-   await btSend(parts,target,writer,mode,()=>{
+   const timing=await btSend(plan.parts,target,writer,mode,()=>{
     btWriteRecord('sending',id);
     attempted=true;btOwnOperation=true;btRender();
    });
+   btTiming={...timing,id,profile:plan.profile};
    btWriteRecord('sent',id);
   });
  }catch{
