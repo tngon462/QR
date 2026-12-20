@@ -28,8 +28,9 @@
 <div class="editor-grid"><div>
 <div class="paper-display"><div class="paper" id="paper" aria-label="Khung tem kéo thả"></div></div>
 <p class="muted" id="paper-meta"></p>
-<div class="editor-two form-foot"><button type="button" class="primary" id="download-pdf">Tải PDF tem</button><button type="button" id="browser-print">In / Mở hộp thoại</button></div>
-<p class="muted">Lenovo: mở MUNBYN Print → File &amp; Import → chọn PDF. Chọn đúng khổ của cuộn; in 100%, không “vừa trang”.</p><p><output id="print-status" aria-live="polite"></output></p>
+<div class="form-foot"><button type="button" class="primary" id="share-pdf" aria-describedby="share-help">Chia sẻ tem</button></div>
+<div class="editor-two form-foot"><button type="button" id="download-pdf">Tải PDF tem</button><button type="button" id="browser-print">In / Mở hộp thoại</button></div>
+<p class="muted" id="share-help">Trên iPhone, nhấn Chia sẻ tem rồi chọn MUNBYN Print nếu có trong bảng chia sẻ. Nếu không có, tải PDF và mở bằng File &amp; Import trong MUNBYN Print. Chọn đúng khổ giấy, in 100%.</p><p><output id="print-status" aria-live="polite"></output></p>
 </div><div class="template-controls">
 <details id="layout-details"><summary>Chỉnh bố cục</summary>
 <p class="muted">Thêm ô, chạm để chọn rồi kéo trong khung. Nút mũi tên dịch 1 mm khi cần căn chính xác.</p>
@@ -270,7 +271,7 @@ function drawPlate(){
  if(data.test){const badge=document.createElement('div');badge.className='test-badge';badge.textContent='TEM THỬ';parts.push(badge);}
  paper.replaceChildren(...parts);
  $('label-state').textContent=data.test?'TEM THỬ · không bán':data.weighed?'Chưa có mã cân':'Dùng mã vạch gốc';
- const error=printGate(data);$('download-pdf').disabled=Boolean(error);$('browser-print').disabled=Boolean(error);
+ const error=printGate(data);$('share-pdf').disabled=Boolean(error)||shareBusy;$('download-pdf').disabled=Boolean(error);$('browser-print').disabled=Boolean(error);
  $('print-status').textContent=error||'';
 
 }
@@ -336,6 +337,7 @@ window.addEventListener('label-data',()=>{
  }else drawPlate();
 });
 const printBox=$('print-output');
+let shareBusy=false;
 function printGate(data){
  if(!data.selected)return 'Chọn một sản phẩm trước khi xuất tem.';
  if(!plate.fields.length)return 'Thêm ít nhất một ô vào tem.';
@@ -410,12 +412,36 @@ function printable(){
  if(gate)throw Error(gate);
  return canvasLabel(data);
 }
+function preparePdf(){
+ const label=printable(),w=plate.w,h=plate.h;
+ return {pdf:pdfFor(label,w,h),name:'tngon-'+(active().data?'tem':'tem-thu')+'-'+w+'x'+h+'mm.pdf',size:w+' × '+h+' mm'};
+}
+$('share-pdf').onclick=async()=>{
+ if(shareBusy)return;
+ const status=$('print-status'),fallback='Trình duyệt này không chia sẻ được tệp PDF. Dùng Tải PDF tem.';
+ try{
+ if(typeof navigator.share!=='function'||typeof navigator.canShare!=='function'||typeof File!=='function'){
+ status.textContent=fallback;return;
+ }
+ // No asynchronous work before navigator.share: preserve Safari's tap activation.
+ const {pdf,name,size}=preparePdf(),files=[new File([pdf],name,{type:'application/pdf'})];
+ if(!navigator.canShare({files})){status.textContent=fallback;return;}
+ shareBusy=true;$('share-pdf').disabled=true;
+ const handoff=navigator.share({files});
+ await handoff;
+ status.textContent='Đã mở chia sẻ PDF '+size+'. Chưa xác nhận in.';
+ }catch(e){
+ status.textContent=e?.name==='AbortError'?'Đã đóng chia sẻ. Chưa gửi lệnh in.':'Chưa chia sẻ được PDF. Dùng Tải PDF tem để mở trong MUNBYN Print.';
+ }finally{
+ shareBusy=false;$('share-pdf').disabled=Boolean(printGate(dataForLabel()));
+ }
+};
 $('download-pdf').onclick=()=>{
  try{
- const label=printable(),blob=pdfFor(label,plate.w,plate.h),url=URL.createObjectURL(blob), a=document.createElement('a');
- a.href=url;a.download='tngon-'+(active().data?'tem':'tem-thu')+'-'+plate.w+'x'+plate.h+'mm.pdf';
+ const {pdf,name,size}=preparePdf(),url=URL.createObjectURL(pdf),a=document.createElement('a');
+ a.href=url;a.download=name;
  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
- $('print-status').textContent='PDF '+plate.w+' × '+plate.h+' mm đã tạo. Chưa gửi lệnh in.';
+ $('print-status').textContent='PDF '+size+' đã tạo. Chưa gửi lệnh in.';
  }catch(e){$('print-status').textContent='Chưa xuất: '+e.message;}
 };
 function clearPrint(){printBox.classList.remove('print-ready');printBox.replaceChildren();$('page-size').textContent='';}
