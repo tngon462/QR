@@ -9,9 +9,9 @@ import {CustomCanvas} from '$/fabric-object/custom_canvas';
 import {TextboxExt} from '$/fabric-object/textbox-ext';
 import {Barcode} from '$/fabric-object/barcode';
 import {configureFabric} from '$/defaults';
-type Field={id:string,k:string,x:number,y:number,w:number,h:number,font:number,text?:string,override?:string,icon?:string,mark?:unknown};
+type Field={id:string,k:string,x:number,y:number,w:number,h:number,font:number,family?:string,text?:string,override?:string,icon?:string,mark?:unknown};
 type Plate={w:number,h:number,fields:Field[]};
-type Options={plate:Plate,name:string,value:(f:Field)=>string,mark:(f:Field)=>HTMLCanvasElement,pack:(f:File)=>Promise<unknown>,preview:(p:Plate)=>HTMLCanvasElement,prepare:(p:Plate)=>string,apply:(p:Plate,name:string)=>string,close:()=>void};
+type Options={plate:Plate,name:string,fonts:Record<string,{label:string,stack:string}>,value:(f:Field)=>string,mark:(f:Field)=>HTMLCanvasElement,pack:(f:File)=>Promise<unknown>,preview:(p:Plate)=>HTMLCanvasElement,prepare:(p:Plate)=>string,apply:(p:Plate,name:string)=>string,close:()=>void};
 const labels:Record<string,string>={name:'Tên hàng',price:'Thành tiền',weight:'Khối lượng',unit:'Đơn giá',code:'Mã hàng',barcode:'Mã vạch',text:'Chữ tự do',line:'Đường kẻ',icon:'Ảnh / icon'};
 const overrideKinds=['name','price','barcode'];
 const D=8;
@@ -32,6 +32,7 @@ export function mount(root:HTMLElement,opt:Options){
  <div class="nb-toolbar"><label>Chọn ô <select id="nb-fields"></select></label><span class="nb-help">Kéo để dời; kéo góc để đổi cỡ.</span></div>
  <div id="nb-props" hidden>
  <div class="nb-toolbar"><label>X <input id="nb-x" type="number" step=".25"></label><label>Y <input id="nb-y" type="number" step=".25"></label><label>Rộng <input id="nb-fw" type="number" step=".25"></label><label>Cao <input id="nb-fh" type="number" step=".25"></label><label id="nb-font-wrap">Cỡ chữ <input id="nb-font" type="number" step="1" min="5" max="72"></label></div>
+ <label id="nb-family-wrap">Font chữ <select id="nb-family"></select></label>
  <label id="nb-src-wrap">Nguồn <select id="nb-src"><option value="data">Lấy từ Intem</option><option value="manual">Nhập riêng trên tem</option></select></label>
  <label id="nb-val-wrap">Nội dung <textarea id="nb-val" rows="2"></textarea></label>
  <label id="nb-img-wrap">Ảnh / icon <select id="nb-img"><option value="check">Dấu tích</option><option value="snow">Bông tuyết</option><option value="halal">Chữ HALAL (không phải dấu chứng nhận)</option><option value="upload">Logo / ảnh đen trắng</option></select></label>
@@ -62,6 +63,7 @@ export function mount(root:HTMLElement,opt:Options){
   f.x=round(clamp(f.x,0,plate.w-f.w));f.y=round(clamp(f.y,0,plate.h-f.h));
   f.font=clamp(f.font,5,72);return f;
  }
+ function fontKey(f:Field){return f.family&&Object.hasOwn(opt.fonts,f.family)?f.family:'system';}
  function current(){return plate.fields.find(f=>f.id===id);}
  function geometry(f:Field){return {left:f.x*D,top:f.y*D,width:f.w*D,height:f.h*D,originX:'left',originY:'top',strokeWidth:0,lockRotation:true,lockScalingFlip:true,transparentCorners:false,cornerColor:'#277855',cornerSize:11,touchCornerSize:23, padding:0} as const;}
  function shown(f:Field){return String(opt.value(f)||((f.k==='barcode'&&!f.override)?'':'—'));}
@@ -80,7 +82,7 @@ export function mount(root:HTMLElement,opt:Options){
     const t=shown(f),encoding=/^\d{13}$/.test(t)?'EAN13':/^\d{8}$/.test(t)?'EAN8':/^\d{12}$/.test(t)?'UPC':'CODE128';
     ob=new Barcode({...g,text:t,encoding,printText:true,fontFamily:'sans-serif',fontSize:13});
    }else{
-    ob=new TextboxExt(f.k==='barcode'?'Chưa có mã cân':shown(f),{...g,fontFamily:'system-ui,sans-serif',fontSize:Math.min(f.font*203/72,g.height*.73),lineHeight:1,fill:'#111',textAlign:'left',fontWeight:['name','price'].includes(f.k)?'bold':'normal',editable:false,splitByGrapheme:true});
+    ob=new TextboxExt(f.k==='barcode'?'Chưa có mã cân':shown(f),{...g,fontFamily:opt.fonts[fontKey(f)].stack,fontSize:Math.min(f.font*203/72,g.height*.73),lineHeight:1,fill:'#111',textAlign:'left',fontWeight:['name','price'].includes(f.k)?'bold':'normal',editable:false,splitByGrapheme:true});
     // Fixed preview height keeps the handles consistent with the label box.
     ob.set('height',g.height);
    }
@@ -100,6 +102,9 @@ export function mount(root:HTMLElement,opt:Options){
    sel('fields').value=id;
   }
   q('#nb-props').hidden=!f;
+  const hasFont=!!f&&!['line','icon','barcode'].includes(f.k);
+  q('#nb-family-wrap').hidden=!hasFont;
+  if(f&&hasFont){sel('family').value=fontKey(f);sel('family').style.fontFamily=opt.fonts[fontKey(f)].stack;}
   q('#nb-src-wrap').hidden=!isOver;q('#nb-val-wrap').hidden=!(manual||f?.k==='text');
   q('#nb-img-wrap').hidden=!isImg;q('#nb-file-wrap').hidden=!(isImg&&f?.icon==='upload');q('#nb-font-wrap').hidden=!!(isImg||isLine||f?.k==='barcode');
   btn('undo').disabled=at===0;btn('redo').disabled=at===stack.length-1;btn('delete').disabled=!f;btn('copy').disabled=!f||plate.fields.length>=20;btn('add').disabled=plate.fields.length>=20;
@@ -112,6 +117,13 @@ export function mount(root:HTMLElement,opt:Options){
  }
  function refresh(){draw();controls();}
  function changed(redraw=true){push();if(redraw)refresh();else {draw();controls(true);}}
+ for(const [key,font] of Object.entries(opt.fonts)){
+  const option=new Option(font.label,key);option.style.fontFamily=font.stack;sel('family').add(option);
+ }
+ sel('family').onchange=()=>{const f=current(),key=sel('family').value;if(!f||['line','icon','barcode'].includes(f.k)||!Object.hasOwn(opt.fonts,key))return;
+  if(key==='system')delete f.family;else f.family=key;
+  changed();
+ };
  for(const k of Object.keys(labels))sel('kind').add(new Option(labels[k],k));
  sel('kind').value='text';
  for(const event of ['selection:created','selection:updated'] as const)cv.on(event,e=>{ if(!rebuilding){id=entries.get(e.selected?.[0])?.id??'';controls();}});

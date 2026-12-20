@@ -14,6 +14,7 @@
 #nb-root textarea{width:100%;resize:vertical}
 #nb-root #nb-props{display:grid;gap:6px}
 #nb-root #nb-props[hidden],#nb-root label[hidden],#nb-root #nb-proof[hidden]{display:none}
+#nb-root #nb-family-wrap:not([hidden]){display:flex;flex-wrap:wrap}#nb-root #nb-family{min-width:140px}
 #nb-root #nb-val-wrap{display:grid;gap:2px}
 #nb-root #nb-file{max-width:210px}
 .nb-stage{box-sizing:border-box;display:grid;place-items:center;min-height:135px;padding:8px;overflow:auto;background:#e9f2ec;border:1px solid #c7d7cb;border-radius:9px}
@@ -390,6 +391,15 @@ loadIntem();
 </script><script>
 
 const kindNames={name:'Tên hàng',price:'Thành tiền',weight:'Khối lượng',unit:'Đơn giá',barcode:'Mã vạch',code:'Mã hàng',text:'Chữ tự nhập',line:'Đường kẻ',icon:'Ảnh / biểu tượng'};
+const labelFonts=Object.freeze({
+ system:{label:'Mặc định',stack:'system-ui, sans-serif'},
+ sans:{label:'Arial · không chân',stack:'Arial, "Helvetica Neue", "Noto Sans", "Hiragino Sans", "Yu Gothic", sans-serif'},
+ serif:{label:'Georgia · có chân',stack:'Georgia, "Times New Roman", "Noto Serif", "Hiragino Mincho ProN", "Yu Mincho", serif'},
+ mono:{label:'Courier · đều nét',stack:'"Courier New", "Noto Sans Mono", "Noto Sans Mono CJK JP", "Yu Gothic", monospace'}
+});
+const fontKey=k=>typeof k==='string'&&Object.hasOwn(labelFonts,k)?k:'system';
+const labelFont=f=>labelFonts[fontKey(f.family)].stack;
+const canChooseFont=f=>!['barcode','icon','line'].includes(f.k);
 const overrideKinds=new Set(['name','price','barcode']);
 const logoKinds=new Set(['halal','snow','check']);
 function safeMark(q){
@@ -484,6 +494,7 @@ function cleanLayout(raw){
  const w=clamp(numOr(raw.w,60),20,110), h=clamp(numOr(raw.h,40),15,160);
  return {w,h,fields:raw.fields.slice(0,20).filter(f=>f&&Object.hasOwn(kindNames,f.k)).map((f,i)=>{
   const clean=fit({id:'f'+i,k:f.k,x:f.x,y:f.y,w:f.w,h:f.h,font:f.font,text:String(f.text??'').slice(0,160).split(/\r?\n/).slice(0,8).join('\n')},w,h);
+  if(canChooseFont(f)&&fontKey(f.family)!=='system')clean.family=f.family;
   if(hasOverride(f))clean.override=f.override.slice(0,f.k==='barcode'?80:f.k==='price'?12:120);
   if(f.k==='icon'){clean.icon=logoKinds.has(f.icon)||f.icon==='upload'?f.icon:'check';if(clean.icon==='upload')clean.mark=safeMark(f.mark);}
   return clean;
@@ -551,7 +562,7 @@ function drawPlate(){
   geometry(el,f);
   if(f.k==='barcode')el.append(makeBars(f,data));
   else if(f.k==='icon'||f.k==='line'){el.classList.add('mark-field');el.append(previewMark(f));}
-  else {el.textContent=fieldValue(f,data);if(f.k==='text')el.classList.add('text-lines');if(f.k==='price'||f.k==='name')el.style.fontWeight='750';}
+  else {el.textContent=fieldValue(f,data);if(fontKey(f.family)!=='system')el.style.fontFamily=labelFont(f);if(f.k==='text')el.classList.add('text-lines');if(f.k==='price'||f.k==='name')el.style.fontWeight='750';}
   return el;
  });
  if(!parts.length){const e=document.createElement('div');e.className='empty-plate';e.textContent='Chưa có ô nào trên tem.';parts.push(e);}
@@ -769,12 +780,12 @@ function canvasLabel(data,layout=plate){
  const stepX=canvas.width/layout.w,stepY=canvas.height/layout.h;
  ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
  ctx.textBaseline='middle';
- function textIn(text,x,y,w,h,pts=9,bold=false,center=false){
+ function textIn(text,x,y,w,h,pts=9,bold=false,center=false,family=labelFonts.system.stack){
  if(!text||w<=0||h<=0)return;
  ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();
  ctx.fillStyle='#000';
  const size=Math.max(5,Math.min(pts*203/72,h*.82));
- ctx.font=(bold?'bold ':'')+size+'px system-ui, sans-serif';
+ ctx.font=(bold?'bold ':'')+size+'px '+family;
  let chars=Array.from(String(text));
  if(ctx.measureText(text).width>w){
  while(chars.length&&ctx.measureText(chars.join('')+'…').width>w)chars.pop();
@@ -789,7 +800,7 @@ function canvasLabel(data,layout=plate){
  if(f.k==='line'||f.k==='icon'){drawMark(ctx,f,x,y,w,h);continue;}
  if(f.k!=='barcode'){
   const v=fieldValue(f,data),lines=f.k==='text'?String(v??'').split(/\r?\n/).slice(0,8):[v];
-  for(let i=0;i<lines.length;i++)textIn(lines[i],x,y+i*h/lines.length,w,h/lines.length,f.font,['name','price'].includes(f.k));
+  for(let i=0;i<lines.length;i++)textIn(lines[i],x,y+i*h/lines.length,w,h/lines.length,f.font,['name','price'].includes(f.k),false,labelFont(f));
   continue;
  }
  const e=barcodeFor(f,data);
@@ -1361,7 +1372,7 @@ drawCounter(counterWeights(range));
   if(window.TngonNiimBlue)return Promise.resolve(window.TngonNiimBlue);
   if(moduleWait)return moduleWait;
   moduleWait=new Promise((resolve,reject)=>{
-   const sc=document.createElement('script');sc.src='./niimblue-pilot-v1/niimblue-editor.js';
+   const sc=document.createElement('script');sc.src='./niimblue-pilot-v1/niimblue-editor-fonts.js';
    sc.onload=()=>window.TngonNiimBlue?.mount?resolve(window.TngonNiimBlue):reject(Error('editor missing'));
    sc.onerror=()=>{sc.remove();reject(Error('editor not loaded'));};document.head.append(sc);
   }).catch(e=>{moduleWait=null;throw e;});return moduleWait;
@@ -1386,7 +1397,7 @@ drawCounter(counterWeights(range));
    const api=await load();if(!templateDialog.open||nd.open)return;
    const data=dataForLabel();nd.showModal();
    closeDesigner=api.mount(host,{
-    plate:copyTemplate(plate),name:templateName.value,
+    plate:copyTemplate(plate),name:templateName.value,fonts:labelFonts,
     value:f=>fieldValue(f,data)??'',
     mark:previewMark,pack:packImage,
     prepare:p=>check(p,data),preview:p=>canvasLabel(data,p),
