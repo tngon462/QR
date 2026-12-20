@@ -25,6 +25,7 @@ header .counter-heading h1{margin:.15em 0;font-size:clamp(1.05rem,5.4vw,1.55rem)
 .counter-switch input:disabled{opacity:.55;cursor:not-allowed}
 .counter-sheet{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center}
 .counter-sheet p,.counter-sheet .total{margin:0}
+#counter-feedback:empty{display:none}
 #calc,#codes{font-size:.82rem;overflow-wrap:anywhere}
 #bt-job:empty,#bt-gate:empty{display:none}
 #counter-modal{box-sizing:border-box;width:min(365px,calc(100% - 30px));max-width:none;border:1px solid #ccd9d0;border-radius:16px;padding:16px;color:#182a22;box-shadow:0 16px 80px #102a2260}
@@ -36,21 +37,38 @@ header .counter-heading h1{margin:.15em 0;font-size:clamp(1.05rem,5.4vw,1.55rem)
 #counter-range label{font-size:.79rem}
 #counter-range input{padding-inline:5px;min-width:0}
 #bt-pilot{padding:0;border:0;background:transparent;box-shadow:none}
+#template-modal{box-sizing:border-box;width:min(890px,calc(100% - 18px));max-width:none;max-height:93dvh;overflow:auto;border:1px solid #ccd9d0;border-radius:16px;padding:0;color:#182a22}
+#template-modal::backdrop{background:#14241c88}
+.template-toolbar{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:10px;background:white;padding:10px 14px;border-bottom:1px solid var(--line)}
+.template-toolbar h2{margin:0}
+.template-toolbar button{width:auto;min-height:38px;padding:6px 10px}
+.template-inner{padding:12px 14px 16px}
+#template-modal #paper{max-height:none;touch-action:none}
+#template-modal .paper-display{position:relative}
+.template-footer{position:sticky;bottom:0;background:white;border-top:1px solid var(--line);z-index:2;padding:8px 14px}
+.template-footer output:empty{display:none}
+#template-modal .paper-sizes button{padding:6px 9px}
+#template-modal #layout-details>summary{display:none}
+#template-modal #template-transfer:empty{display:none}
+.template-share-buttons{display:flex;flex-wrap:wrap;gap:6px}.template-share-buttons button{flex:1 1 110px}
+@media(max-width:650px){#template-modal .editor-grid{gap:9px}#template-modal .template-controls details{margin-top:5px}.template-toolbar{padding-inline:10px}.template-inner{padding-inline:10px}}
+@media print{#template-modal{display:none!important}}
 </style>
 <main>
 <header><small class="counter-brand">T-NGON</small><div class="counter-heading"><h1>In tem mã vạch</h1><button type="button" id="bt-choose">Nối máy in</button></div><small id="counter-printer" role="status"></small></header>
 <div class="grid"><section>
 <h2>Sản phẩm</h2>
 <label for="branch">Chi nhánh</label><select id="branch"><option>Honten</option><option>Mitsu</option></select>
-<p id="source" class="muted" aria-live="polite"></p>
+<p id="source" class="muted" aria-live="polite"></p><button type="button" id="intem-refresh">Tải lại danh mục Intem</button>
 <input id="query" type="search" aria-label="Tìm sản phẩm" placeholder="Tìm tên hoặc mã" autocomplete="off">
 <select id="items" aria-label="Sản phẩm"></select>
-<details><summary>Nạp danh mục KiotViet từ CSV</summary><p class="muted">Chọn đúng chi nhánh trước. Xuất Excel từ KiotViet rồi lưu thành CSV UTF-8. Giữ cột mã ở dạng văn bản để không mất số 0 đầu. Chọn đúng cột giá của chi nhánh trước khi dùng. Nạp tại máy, không upload. File nhập không ghi đè sản phẩm trong KiotViet.</p><div id="price-pick" hidden><label for="price-col">Cột giá áp dụng tại chi nhánh đang chọn</label><select id="price-col"></select><button id="load-price" type="button">Xác nhận cột giá và nạp</button></div><input id="csv" type="file" accept=".csv,text/csv" aria-label="Chọn danh mục CSV"><button id="reset" type="button" style="margin-top:7px">Quay về danh mục mẫu</button><p id="importStatus" aria-live="polite"></p></details>
+<details><summary>Nạp CSV dự phòng</summary><p class="muted">Chọn đúng chi nhánh trước. Xuất Excel từ KiotViet rồi lưu thành CSV UTF-8. Giữ cột mã ở dạng văn bản để không mất số 0 đầu. Chọn đúng cột giá của chi nhánh trước khi dùng. Nạp tại máy, không upload. File nhập không ghi đè sản phẩm trong KiotViet.</p><div id="price-pick" hidden><label for="price-col">Cột giá áp dụng tại chi nhánh đang chọn</label><select id="price-col"></select><button id="load-price" type="button">Xác nhận cột giá và nạp</button></div><input id="csv" type="file" accept=".csv,text/csv" aria-label="Chọn danh mục CSV"><button id="reset" type="button" style="margin-top:7px">Quay về danh mục mẫu</button><p id="importStatus" aria-live="polite"></p></details>
 </section><section><h2>In tem</h2>
 <label for="mode">Cách bán</label><select id="mode"><option value="unit">Theo cái · giá cố định</option><option value="weight">Theo cân · giá trên kg</option></select>
-<div id="weightCtl">
+<div id="weightCtl"><label id="kg-confirm-label" for="kg-confirm" hidden style="display:none"><input type="checkbox" id="kg-confirm" style="vertical-align:middle;width:20px;min-height:20px"> <span id="kg-confirm-text"></span></label>
 <label class="counter-switch" for="counter-auto"><span>In tự động</span><input type="checkbox" role="switch" id="counter-auto" autocomplete="off"></label>
 <div id="weights" aria-label="Khối lượng"></div>
+<small id="counter-feedback" class="warning" role="status"></small>
 <input id="grams" type="text" inputmode="numeric" autocomplete="off" aria-label="Nhập gram lẻ" placeholder="Nhập gram lẻ">
 <details id="counter-range"><summary>Chỉnh dải cân</summary><form id="counter-form">
 <div class="editor-three"><div><label for="counter-min">Từ (g)</label><input id="counter-min" type="number" required min="1" max="999999" step="1" inputmode="numeric"></div><div><label for="counter-max">Đến (g)</label><input id="counter-max" type="number" required min="1" max="999999" step="1" inputmode="numeric"></div><div><label for="counter-step">Bước (g)</label><input id="counter-step" type="number" required min="1" max="999999" step="1" inputmode="numeric"></div></div>
@@ -64,27 +82,38 @@ header .counter-heading h1{margin:.15em 0;font-size:clamp(1.05rem,5.4vw,1.55rem)
 <button type="button" id="bt-ack" hidden>Đã kiểm tra tem, mở khóa in</button>
 <details id="bt-setup"><summary>Máy in &amp; giấy</summary>
 <button type="button" class="form-foot" id="bt-drop" disabled>Ngắt kết nối</button>
-<label for="bt-gap">Khe giữa hai tem (mm, đo theo chiều chạy)</label><select id="bt-gap"><option value="">Chọn khe đã đo</option><option value="2">2,0 mm</option><option value="2.5">2,5 mm</option><option value="3">3,0 mm</option><option value="3.5">3,5 mm</option><option value="4">4,0 mm</option></select>
+<form id="bt-size-form" class="form-foot">
+<label for="bt-size-preset">Khổ tem</label><select id="bt-size-preset"><option value="">Tự nhập</option><option value="40,30">40 × 30 mm</option><option value="50,30">50 × 30 mm</option><option value="60,40">60 × 40 mm</option><option value="80,50">80 × 50 mm</option><option value="30,40">30 × 40 mm · chỉ PDF</option></select>
+<div class="editor-two"><div><label for="bt-size-w">Ngang mặt tem (mm)</label><input id="bt-size-w" type="number" min="20" max="110" step="0.1" inputmode="decimal" required></div><div><label for="bt-size-h">Dài theo chiều chạy (mm)</label><input id="bt-size-h" type="number" min="15" max="160" step="0.1" inputmode="decimal" required></div></div>
+<button type="submit" class="form-foot">Áp dụng khổ tem</button>
+</form>
+<p class="muted" id="bt-size-note"></p>
+<label for="bt-gap">Khe giấy đã đo (mm)</label><select id="bt-gap"><option value="">Chọn khe đã đo</option><option value="2">2,0 mm</option><option value="2.5">2,5 mm</option><option value="3">3,0 mm</option><option value="3.5">3,5 mm</option><option value="4">4,0 mm</option></select>
 <label for="bt-speed">Chế độ gửi Bluetooth</label><select id="bt-speed"><option value="stable">Tiêu chuẩn</option><option value="fast">Nhanh (thử nghiệm)</option></select>
-<p class="muted">Chế độ Nhanh bỏ phần nền trắng khi gửi, không đổi kích thước hay tốc độ cơ của máy in.</p><label for="bt-paper"><input type="checkbox" id="bt-paper" style="vertical-align:middle;width:22px;min-height:22px"> Đúng cuộn tem 40 mm ngang × 30 mm theo chiều chạy.</label>
+<p class="muted">Chế độ Nhanh bỏ phần nền trắng khi gửi, không đổi kích thước hay tốc độ cơ của máy in.</p>
+<label for="bt-paper"><input type="checkbox" id="bt-paper" style="vertical-align:middle;width:22px;min-height:22px"> <span id="bt-paper-label">Cuộn tem đúng khổ và đúng khe đã đo.</span></label>
+<details><summary>Nhận giấy tự động trên máy in</summary><p class="muted">Khi đổi cuộn, nạp ít nhất 4 tem liên tiếp. Khi giấy đã dừng, giữ nút FEED trên máy đến khi nghe bíp rồi thả để máy nhận giấy. Trang web không đọc được trị số khe từ máy. Vẫn chọn khe đã đo để gửi đúng khổ; không tính khe vào chiều dài tem.</p></details>
 <p><output id="bt-status" aria-live="polite">Chưa kết nối Bluetooth.</output></p>
 </details>
 </section>
 </section></div>
 
-<details class="template-wrap" id="thiet-ke-tem"><summary>Mẫu tem &amp; PDF</summary>
+<div class="template-wrap"><button type="button" id="template-open">Mẫu tem &amp; PDF</button></div>
+<dialog id="template-modal" aria-labelledby="template-title"><div class="template-toolbar"><h2 id="template-title">Mẫu tem</h2><button type="button" id="template-close" aria-label="Đóng mẫu tem">Đóng</button></div>
+<div class="template-inner">
+<label for="template-library">Mẫu trên máy này</label><select id="template-library"></select>
+<div class="editor-two form-foot"><button type="button" id="template-edit">Mở mẫu</button><button type="button" id="template-new">+ Mẫu mới</button></div>
+<label for="template-name">Tên mẫu</label><input id="template-name" type="text" maxlength="64" placeholder="Ví dụ: Tem thịt 40 × 30">
+<div id="template-transfer"></div>
 <div class="template-intro"><div><strong id="design-title">Xem tem</strong><p id="codes"></p><p id="notice" class="warning"></p></div><span class="warning" id="label-state"></span></div>
 <div class="editor-grid"><div>
 <div class="paper-display"><div class="paper" id="paper" aria-label="Khung tem kéo thả"></div></div>
 <p class="muted" id="paper-meta"></p>
-<div class="form-foot"><button type="button" class="primary" id="share-pdf" aria-describedby="share-help">Chia sẻ tem</button></div>
-<div class="editor-two form-foot"><button type="button" id="download-pdf">Tải PDF tem</button><button type="button" id="browser-print">In / Mở hộp thoại</button></div>
-<p class="muted" id="share-help">Trên iPhone, nhấn Chia sẻ tem rồi chọn MUNBYN Print nếu có trong bảng chia sẻ. Nếu không có, tải PDF và mở bằng File &amp; Import trong MUNBYN Print. Chọn đúng khổ giấy, in 100%.</p><p><output id="print-status" aria-live="polite"></output></p>
 </div><div class="template-controls">
-<details id="layout-details"><summary>Chỉnh bố cục</summary>
+<details id="layout-details" open><summary>Chỉnh bố cục</summary>
 <p class="muted">Thêm ô, chạm để chọn rồi kéo trong khung. Nút mũi tên dịch 1 mm khi cần căn chính xác.</p>
-<div class="editor-two"><div><label for="paper-w">Ngang cuộn (mm)</label><input id="paper-w" type="number" min="20" max="110" step="1"></div><div><label for="paper-h">Chiều chạy giấy (mm)</label><input id="paper-h" type="number" min="15" max="160" step="1"></div></div>
-<p class="muted">Số đầu là bề rộng ngang cuộn (đo cả đế giấy), số sau là chiều tem theo đường chạy.</p><div class="label-control paper-sizes"><button type="button" data-size="40,30">40 × 30 · 130B</button><button type="button" data-size="30,40">30 × 40</button><button type="button" data-size="50,30">50 × 30</button><button type="button" data-size="60,40">60 × 40</button><button type="button" data-size="80,50">80 × 50</button></div>
+<div class="editor-two"><div><label for="paper-w">Ngang cuộn (mm)</label><input id="paper-w" type="number" min="20" max="110" step="0.1"></div><div><label for="paper-h">Chiều chạy giấy (mm)</label><input id="paper-h" type="number" min="15" max="160" step="0.1"></div></div>
+<p class="muted">Đo mặt tem, không tính khe: số đầu là ngang theo đầu in, số sau là chiều chạy giấy. Đế giấy của MUNBYN phải rộng 40–110 mm.</p><div class="label-control paper-sizes"><button type="button" data-size="40,30">40 × 30 · đã in thử</button><button type="button" data-size="30,40">30 × 40</button><button type="button" data-size="50,30">50 × 30</button><button type="button" data-size="60,40">60 × 40</button><button type="button" data-size="80,50">80 × 50</button></div>
 <div class="editor-two"><div><label for="add-kind">Nội dung</label><select id="add-kind"><option value="name">Tên hàng</option><option value="price">Thành tiền</option><option value="weight">Khối lượng</option><option value="unit">Đơn giá</option><option value="barcode">Mã vạch</option><option value="code">Mã hàng</option><option value="text">Chữ tự nhập</option></select></div><div><label for="add-field">Thêm vào tem</label><button type="button" id="add-field" class="primary">+ Thêm ô</button></div></div>
 <label for="selected-field">Đang chỉnh ô</label><select id="selected-field"></select>
 <div id="field-controls">
@@ -93,11 +122,14 @@ header .counter-heading h1{margin:.15em 0;font-size:clamp(1.05rem,5.4vw,1.55rem)
 <div id="free-control"><label for="field-text">Nội dung chữ</label><input id="field-text" maxlength="100" placeholder="VD: T-NGON"></div>
 <button type="button" class="danger label-control" id="delete-field">Xóa ô đang chọn</button>
 </div>
-<div class="editor-two form-foot"><button type="button" class="primary" id="save-template">Lưu mẫu trên máy này</button><button type="button" id="restore-layout">Bố cục mặc định khổ này</button></div>
-<p><output id="design-status" aria-live="polite"></output></p>
+<button type="button" class="form-foot" id="restore-layout">Bố cục mặc định khổ này</button>
 </details>
 </div></div>
+<details><summary>Xuất PDF</summary><div class="form-foot"><button type="button" class="primary" id="share-pdf" aria-describedby="share-help">Chia sẻ tem</button></div>
+<div class="editor-two form-foot"><button type="button" id="download-pdf">Tải PDF tem</button><button type="button" id="browser-print">In / Mở hộp thoại</button></div>
+<p class="muted" id="share-help">Trên iPhone, nhấn Chia sẻ tem rồi chọn MUNBYN Print nếu có trong bảng chia sẻ. Nếu không có, tải PDF và mở bằng File &amp; Import trong MUNBYN Print. Chọn đúng khổ giấy, in 100%.</p><p><output id="print-status" aria-live="polite"></output></p>
 </details>
+</div><div class="template-footer"><button type="button" class="primary" id="save-template">Lưu &amp; dùng mẫu</button><output id="design-status" aria-live="polite"></output></div></dialog>
 <dialog id="counter-modal" aria-labelledby="counter-modal-title">
 <h2 id="counter-modal-title">In 1 tem?</h2><p><strong id="counter-item"></strong><br><span id="counter-amount"></span></p>
 <p id="counter-modal-warning" class="warning"></p>
@@ -130,7 +162,90 @@ const demos=[
 ];
 const state={Honten:{data:null},Mitsu:{data:null}};
 const active=()=>state[$('branch').value];
-const rows=()=>active().data??demos;
+const rows=()=>active().loading?[]:active().data??demos;
+
+const INTEM_DB='https://tngon-b37d6-default-rtdb.asia-southeast1.firebasedatabase.app';
+const INTEM_BRANCH=Object.freeze({Honten:['tngon_label_pc','226299'],Mitsu:['tngon_label_mitsu','241273']});
+const INTEM_FRESH_MS=7*24*60*60*1000;
+const intemDate=new Intl.DateTimeFormat('vi-VN',{timeZone:'Asia/Tokyo',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
+const isKg=u=>/^(kg|キロ|キログラム|kilogram|㎏)$/i.test(u??'');
+const confirmedKg=new Set();
+const canConfirmKg=p=>Boolean(active().kind==='intem'&&p&&!p.unit);
+const kgKey=p=>JSON.stringify([$('branch').value,p.code,p.price]);
+const kgReady=p=>Boolean(p&&(isKg(p.unit)||(canConfirmKg(p)&&confirmedKg.has(kgKey(p)))));
+function catalogPrintBlock(){
+ const s=active();
+ if(s.kind!=='intem')return '';
+ if(s.error)return 'Chưa xác minh được bảng giá Intem. Tải lại hoặc dùng CSV mới.';
+ if(Date.now()-s.updatedAt>INTEM_FRESH_MS)return 'Giá Intem đã quá 7 ngày. Đồng bộ lại hoặc dùng CSV mới để in.';
+ return '';
+}
+function sourceText(){
+ const s=active(), branch=$('branch').value;
+ if(s.loading)return 'Đang tải Intem · '+branch;
+ if(s.kind==='intem'){
+  const status=s.error?' · Chưa tải lại được':catalogPrintBlock()?' · Giá cũ: chỉ xem':'';
+  return 'Intem · '+branch+' · '+s.data.length+' hàng · '+intemDate.format(s.updatedAt)+' JST'+status;
+ }
+ if(s.kind==='csv')return 'CSV · '+branch+' · '+s.data.length+' hàng · '+s.priceSource;
+ return s.error?'Chưa tải được Intem · thử tải lại hoặc dùng CSV':'Dữ liệu mẫu · không dùng bán hàng';
+}
+function parseIntemCatalog(products){
+ if(!products||typeof products!=='object'||Array.isArray(products))throw Error('Bad catalog');
+ const entries=Object.values(products);
+ if(!entries.length||entries.length>30000)throw Error('Bad catalog size');
+ const byCode=new Map(),badCodes=new Set();
+ for(const p of entries){
+  if(!p||typeof p!=='object'||Array.isArray(p))continue;
+  const trim=(v,max)=>typeof v==='string'&&v.length<=max?v.trim():'';
+  const code=trim(p.code,100),name=trim(p.name,240);
+  const raw=p.salePrice;
+  const price=typeof raw==='number'?raw:typeof raw==='string'&&/^\d{1,9}$/.test(raw.trim())?Number(raw.trim()):NaN;
+  if(!code||!name||!Number.isSafeInteger(price)||price<=0||price>999999999)continue;
+  const barcode=trim(p.barcode,80),unit=trim(p.unitName,40)||trim(p.unit,40);
+  const damaged=Boolean(p.barcode&&(!barcode||!/^[ -~]+$/.test(barcode)||/^[+-]?\d+(?:[.,]\d+)?e[+-]?\d+$/i.test(barcode)||/^\d+[.,]\d+$/.test(barcode)));
+  const row={code,name,price,barcode:damaged?'':barcode,unit,damaged};
+  const id=code.toLowerCase(),old=byCode.get(id);
+  if(old&&JSON.stringify(old)!==JSON.stringify(row))badCodes.add(id);
+  else if(!old)byCode.set(id,row);
+ }
+ const data=[...byCode].filter(([id])=>!badCodes.has(id)).map(([,v])=>v);
+ const barcodeCounts=new Map();
+ for(const {barcode} of data)if(barcode)barcodeCounts.set(barcode,(barcodeCounts.get(barcode)??0)+1);
+ for(const row of data)if(row.barcode&&barcodeCounts.get(row.barcode)>1){row.barcode='';row.damaged=true;}
+ if(!data.length)throw Error('No valid products');
+ return data;
+}
+async function loadIntem(){
+ const branch=$('branch').value,cfg=INTEM_BRANCH[branch];
+ if(!cfg)return;
+ const stamp=++generation,previous=state[branch];
+ clearPending();$('counter-auto').checked=false;$('importStatus').textContent='';state[branch]={...previous,loading:true};
+ selected='';list();
+ const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),15000);
+ const current=()=>stamp===generation&&$('branch').value===branch;
+ const get=async leaf=>{
+  const r=await fetch(INTEM_DB+'/labelPrinter/'+cfg[0]+'/catalog/'+leaf+'.json',{method:'GET',credentials:'omit',cache:'no-store',signal:abort.signal});
+  if(!r.ok)throw Error('Catalog unavailable');
+  return r.json();
+ };
+ try{
+  const meta=await get('meta');
+  if(!current())return;
+  const updatedAt=typeof meta?.updatedAt==='number'?meta.updatedAt:/^\d{13}$/.test(meta?.updatedAt??'')?Number(meta.updatedAt):Date.parse(meta?.updatedAt??'');
+  if(!meta?.version||String(meta.branchId)!==cfg[1]||!Number.isFinite(updatedAt)||updatedAt<=0||updatedAt>Date.now()+5*60*1000)throw Error('Intem metadata invalid');
+  const data=parseIntemCatalog(await get('products'));
+  if(!current())return;
+  const finalMeta=await get('meta');
+  if(!current())return;
+  if(finalMeta?.version!==meta.version||String(finalMeta?.branchId)!==cfg[1]||finalMeta?.updatedAt!==meta.updatedAt)throw Error('Concurrent refresh');
+  state[branch]={kind:'intem',data,updatedAt};selected='';list();
+ }catch{
+  if(!current())return;
+  state[branch]={...previous,loading:false,error:true};selected='';list();
+ }finally{clearTimeout(timer);}
+}
+
 const norm=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/đ/g,'d');
 function valuation(price,g,mode){
  if(mode==='unit')return price;
@@ -175,29 +290,33 @@ function readCatalog(input,priceIndex){
  return {data,skip,priceSource:rawHeads[ip],damaged:data.filter(x=>x.damaged).length};
 }
 let selected='', modes=new Map();
-function key(){return $('branch').value+'|'+(active().data?'csv':'demo')+'|'+selected;}
+function key(){return JSON.stringify([$('branch').value,active().kind??'demo',selected]);}
 function setSelection(code){selected=code;const p=rows().find(x=>x.code===code);
- $('mode').value=modes.get(key())??(/^(kg|キロ)$/i.test(p?.unit??'')?'weight':'unit');$('grams').value='';render();
+ $('mode').value=modes.get(key())??(isKg(p?.unit)?'weight':'unit');$('grams').value='';render();
 }
 function list(){
  const q=norm($('query').value.trim());const matches=rows().filter(x=>norm([x.name,x.code,x.barcode].join(' ')).includes(q));
  const opts=matches.slice(0,150).map(x=>new Option(x.name+' · '+x.code,x.code));$('items').replaceChildren(...opts);
  if(!matches.slice(0,150).some(x=>x.code===selected))setSelection(matches[0]?.code??'');
  $('items').value=selected;
- $('source').textContent=(active().data?'CSV · '+$('branch').value+' · Cột: '+active().priceSource:'Dữ liệu mẫu · không dùng bán hàng')+' · '+rows().length+' mặt hàng'+(matches.length>150?' · Thu hẹp tìm kiếm để xem thêm':'');
+ $('source').textContent=sourceText()+(matches.length>150?' · Tìm tên hoặc mã để xem thêm':'');
  render();
 }
 function render(){
- const p=rows().find(x=>x.code===selected), knownWeighed=Boolean(active().data&&p&&/^(kg|キロ)$/i.test(p.unit));
+ const p=rows().find(x=>x.code===selected), knownWeighed=Boolean(active().data&&p&&isKg(p.unit));
  if(knownWeighed)$('mode').value='weight';
- const mode=$('mode').value,weight=mode==='weight',g=$('grams').value.trim(),needBasis=Boolean(p&&weight&&active().data&&!knownWeighed);
+ const mode=$('mode').value,weight=mode==='weight',g=$('grams').value.trim(),needBasis=Boolean(p&&weight&&active().data&&!kgReady(p));
+ const ask=Boolean(weight&&canConfirmKg(p));
+ $('kg-confirm-label').hidden=!ask;$('kg-confirm-label').style.display=ask?'':'none';
+ $('kg-confirm').checked=ask&&confirmedKg.has(kgKey(p));
+ $('kg-confirm-text').textContent=ask?'Xác nhận '+yen(p.price)+' là giá/kg':'';
  $('weightCtl').hidden=!p||!weight;$('mode').disabled=!p||knownWeighed;
  $('mode').title=knownWeighed?'Hàng KiotViet có đơn vị kg nên không thể in như hàng theo cái.':'';
  for(const b of $('weights').children){const yes=b.dataset.g===g;b.classList.toggle('selected',yes);b.setAttribute('aria-pressed',String(yes));}
  $('name').textContent=p?.name??'Chưa chọn sản phẩm';
  const v=p&&!needBasis?valuation(p.price,g,mode):null;
  $('total').textContent=v===null?'—':yen(v);
- $('calc').textContent=!p?'':needBasis?'CSV chưa ghi đơn vị kg; chưa dùng giá này để tính theo cân.':weight?(v===null?'Chọn hoặc nhập gram · ':nf.format(+g)+' g × ')+yen(p.price)+'/kg':yen(p.price)+' / '+(p.unit||'đơn vị');
+ $('calc').textContent=!p?'':needBasis?'Chưa xác nhận đơn giá theo kg.':weight?(v===null?'Chọn hoặc nhập gram · ':nf.format(+g)+' g × ')+yen(p.price)+'/kg':yen(p.price)+' / '+(p.unit||'đơn vị');
  $('codes').textContent=!p?'':'Mã hàng: '+p.code+(p.barcode?'\u00a0·\u00a0 Mã vạch gốc: '+p.barcode:' · Chưa có mã vạch gốc');
  $('notice').textContent=!p?'':weight?'Thành tiền là bản tính thử, làm tròn đến yên. Chưa tạo mã vạch cân.':p.damaged?'Mã vạch có vẻ đã bị Excel đổi định dạng; không tự khôi phục.':p.barcode?'Dùng nguyên mã vạch gốc; quét thử trước khi dùng tại quầy.':'Chưa có mã vạch gốc. App không tự tạo mã từ mã hàng.';
  window.dispatchEvent(new Event('label-data'));
@@ -205,12 +324,12 @@ function render(){
 $('items').onchange=()=>setSelection($('items').value);
 $('mode').onchange=()=>{modes.set(key(),$('mode').value);render();};
 $('query').oninput=list;$('grams').oninput=render;
-$('branch').onchange=()=>{generation++;clearPending();$('query').value='';$('importStatus').textContent='';$('csv').value='';selected='';list();};
-$('reset').onclick=()=>{generation++;clearPending();active().data=null;selected='';$('query').value='';$('importStatus').textContent='Đã chuyển về dữ liệu mẫu của chi nhánh.';list();};
+$('branch').onchange=()=>{generation++;clearPending();$('query').value='';$('importStatus').textContent='';$('csv').value='';selected='';loadIntem();};
+$('reset').onclick=()=>{generation++;clearPending();state[$('branch').value]={data:null};$('counter-auto').checked=false;selected='';$('query').value='';$('importStatus').textContent='Đã chuyển về dữ liệu mẫu của chi nhánh.';list();};
 let generation=0,pending=null;
 function clearPending(){pending=null;$('price-pick').hidden=true;}
 $('csv').onchange=async()=>{
- const f=$('csv').files[0], branch=$('branch').value, nonce=++generation;$('csv').value='';clearPending();if(!f)return;
+ const f=$('csv').files[0], branch=$('branch').value;$('csv').value='';if(!f)return;const nonce=++generation;clearPending();if(active().loading){active().loading=false;list();}
  try{if(f.size>8*1024*1024)throw Error('CSV lớn hơn 8 MB.');
  const input=await f.text();if(nonce!==generation||branch!==$('branch').value)return;
  const {priceColumns}=readCatalog(input);
@@ -226,11 +345,14 @@ $('load-price').onclick=()=>{
  if(!$('price-col').value){$('importStatus').textContent='Chưa chọn cột giá.';return;}
  try{
  const {branch,input}=pending,r=readCatalog(input,+$('price-col').value);
- state[branch]={data:r.data,priceSource:r.priceSource};selected='';$('query').value='';clearPending();
+ state[branch]={data:r.data,kind:'csv',priceSource:r.priceSource};$('counter-auto').checked=false;selected='';$('query').value='';clearPending();
  $('importStatus').textContent='Đã nạp '+r.data.length+' mặt hàng · '+branch+' · '+r.priceSource+(r.skip?' · Bỏ '+r.skip+' dòng thiếu hoặc sai giá.':'')+(r.damaged?' · '+r.damaged+' mã vạch bị đổi định dạng và không được in.':'');list();
  }catch(e){$('importStatus').textContent='Chưa nạp: '+e.message;}
 };
+$('kg-confirm').onchange=()=>{const p=rows().find(x=>x.code===selected);if(!canConfirmKg(p))return;const k=kgKey(p);if($('kg-confirm').checked)confirmedKg.add(k);else confirmedKg.delete(k);render();};
+$('intem-refresh').onclick=()=>loadIntem();
 list();
+loadIntem();
 </script><script>
 
 const kindNames={name:'Tên hàng',price:'Thành tiền',weight:'Khối lượng',unit:'Đơn giá',barcode:'Mã vạch',code:'Mã hàng',text:'Chữ tự nhập'};
@@ -259,10 +381,10 @@ let templateBranch=$('branch').value,plate=readLayout(), focused=plate.fields[0]
 const paper=$('paper'), editor=$('layout-details');
 function field(){return plate.fields.find(f=>f.id===focused);}
 function showStatus(s){$('design-status').textContent=s;}
-function dirty(){showStatus('Có thay đổi chưa lưu.');}
+function dirty(){if(templateDialog.open)templateDirty=true;showStatus('Có thay đổi chưa lưu.');}
 function dataForLabel(){
  const item=rows().find(x=>x.code===selected),g=$('grams').value.trim(),weight=$('mode').value==='weight';
- return {name:item?.name??'Tên sản phẩm',price:$('total').textContent||'—',weight:weight&&/^[0-9]{1,6}$/.test(g)&&Number(g)>0?nf.format(Number(g))+' g':weight?'— g':'',unit:!item?'—':yen(item.price)+(weight?(active().data&&!/^(kg|キロ)$/i.test(item.unit)?' (kiểm tra đơn vị)':'/kg'):' / '+(item.unit||'đơn vị')),code:item?.code??'—',barcode:!weight&&item?.barcode?item.barcode:'',test:!active().data,selected:Boolean(item),weighed:weight,barcodeDamaged:Boolean(item?.damaged)};
+ return {name:item?.name??'Tên sản phẩm',price:$('total').textContent||'—',weight:weight&&/^[0-9]{1,6}$/.test(g)&&Number(g)>0?nf.format(Number(g))+' g':weight?'— g':'',unit:!item?'—':yen(item.price)+(weight?(active().data&&!kgReady(item)?' (kiểm tra đơn vị)':'/kg'):' / '+(item.unit||'đơn vị')),code:item?.code??'—',barcode:!weight&&item?.barcode?item.barcode:'',test:!active().data,selected:Boolean(item),weighed:weight,barcodeDamaged:Boolean(item?.damaged)};
 }
 function geometry(el,f){el.style.left=100*f.x/plate.w+'%';el.style.top=100*f.y/plate.h+'%';el.style.width=100*f.w/plate.w+'%';el.style.height=100*f.h/plate.h+'%';el.style.fontSize=(f.font*25.4/72*100/plate.w)+'cqw';}
 function encodeBarcode(value){
@@ -360,7 +482,90 @@ for(const [id,prop] of [['field-width','w'],['field-height','h'],['field-font','
 $('field-text').oninput=()=>{const f=field();if(f?.k==='text'){f.text=$('field-text').value.slice(0,100);dirty();drawPlate();}};
 $('delete-field').onclick=()=>{if(!field())return;plate.fields=plate.fields.filter(f=>f.id!==focused);focused=plate.fields[0]?.id??'';dirty();sync();};
 $('restore-layout').onclick=()=>{plate=seed(plate.w,plate.h);focused=plate.fields[0].id;dirty();sync();};
-$('save-template').onclick=()=>{try{localStorage.setItem(storageKey(),JSON.stringify(plate));showStatus('Đã lưu mẫu '+$('branch').value+' trong trình duyệt này.');}catch{showStatus('Trình duyệt không cho lưu. Mẫu hiện chỉ dùng ở tab này.');}};
+const templateDialog=$('template-modal'),templateLibrary=$('template-library'),templateName=$('template-name');
+const TEMPLATE_KEY='tngon-named-labels-v1', TEMPLATE_FORMAT='tngon-label-template', TEMPLATE_VERSION=1;
+let templateBefore=null,templateDirty=false,templateEditId=null;
+const copyTemplate=x=>JSON.parse(JSON.stringify(x));
+function checkedTemplate(r){
+ if(!r||r.format!==TEMPLATE_FORMAT||r.version!==TEMPLATE_VERSION||typeof r.name!=='string'||!r.name.trim()||r.name.trim().length>64)return null;
+ const l=r.layout;
+ if(!l||typeof l.w!=='number'||typeof l.h!=='number'||!Number.isFinite(l.w)||!Number.isFinite(l.h)||l.w<20||l.w>110||l.h<15||l.h>160||!Array.isArray(l.fields)||!l.fields.length||l.fields.length>20)return null;
+ if(!l.fields.every(f=>f&&typeof f==='object'&&Object.hasOwn(kindNames,f.k)&&['x','y','w','h','font'].every(k=>typeof f[k]==='number'&&Number.isFinite(f[k]))&&(f.k!=='text'||(typeof f.text==='string'&&f.text.length<=100))))return null;
+ return {format:TEMPLATE_FORMAT,version:TEMPLATE_VERSION,name:r.name.trim(),layout:cleanLayout(l)};
+}
+function templateRows(){
+ try{const items=JSON.parse(localStorage.getItem(TEMPLATE_KEY));return Array.isArray(items)?items.slice(0,50).filter(x=>typeof x?.id==='string'&&checkedTemplate(x)):[];}catch{return [];}
+}
+function refreshTemplateList(){
+ const items=templateRows();
+ templateLibrary.replaceChildren(new Option('Bố cục đang dùng',''),...items.map(x=>new Option(x.name,x.id)));
+ templateLibrary.value=templateEditId??'';
+ $('template-edit').disabled=!templateLibrary.value;
+}
+function setDraft(layout,name,id=null){
+ plate=copyTemplate(layout);focused=plate.fields[0]?.id??'';drag=null;
+ templateName.value=name??'';templateEditId=id;sync();refreshTemplateList();
+}
+function templateExportRecord(){
+ if(!templateDialog.open)return null;
+ return checkedTemplate({format:TEMPLATE_FORMAT,version:TEMPLATE_VERSION,name:templateName.value,layout:plate});
+}
+function templateLoadRecord(record){
+ if(!templateDialog.open)return false;
+ const item=checkedTemplate(record);
+ if(!item)return false;
+ if(templateDirty&&!window.confirm('Thay phần chỉnh sửa chưa lưu bằng mẫu vừa mở?'))return false;
+ setDraft(item.layout,item.name);dirty();return true;
+}
+$('template-open').onclick=()=>{
+ if(templateDialog.open)return;
+ templateBefore={plate:copyTemplate(plate),focused};
+ let activeId=null;
+ try{activeId=localStorage.getItem(storageKey()+'-named');}catch{}
+ const saved=templateRows().find(x=>x.id===activeId);
+ const matching=saved&&JSON.stringify(cleanLayout(saved.layout))===JSON.stringify(cleanLayout(plate));
+ templateEditId=matching?saved.id:null;templateDirty=false;templateName.value=matching?saved.name:'';refreshTemplateList();
+ templateDialog.showModal();drawPlate();
+};
+function closeTemplate(){
+ if(templateDirty&&!window.confirm('Đóng mà không lưu thay đổi?'))return;
+ templateDialog.close();
+}
+$('template-close').onclick=closeTemplate;
+templateDialog.addEventListener('cancel',e=>{e.preventDefault();closeTemplate();});
+templateDialog.addEventListener('close',()=>{
+ if(templateBefore){plate=templateBefore.plate;focused=templateBefore.focused;drag=null;sync();}
+ templateBefore=null;templateEditId=null;templateDirty=false;showStatus('');
+});
+templateName.oninput=dirty;
+templateLibrary.onchange=()=>{$('template-edit').disabled=!templateLibrary.value;};
+$('template-new').onclick=()=>{
+ if(templateDirty&&!window.confirm('Bỏ thay đổi chưa lưu để tạo mẫu mới?'))return;
+ setDraft(seed(plate.w,plate.h),'');templateName.focus();dirty();
+};
+$('template-edit').onclick=()=>{
+ if(templateDirty&&!window.confirm('Bỏ thay đổi chưa lưu để mở mẫu khác?'))return;
+ const row=templateRows().find(x=>x.id===templateLibrary.value);
+ const item=checkedTemplate(row);
+ if(!item)return;
+ setDraft(item.layout,item.name,row.id);dirty();
+};
+$('save-template').onclick=()=>{
+ const item=templateExportRecord();
+ if(!item){showStatus('Nhập tên mẫu và giữ ít nhất một ô trên tem.');return;}
+ const items=templateRows();
+ const index=items.findIndex(x=>x.id===templateEditId);
+ if(index===-1&&items.length>=50){showStatus('Đã đạt giới hạn 50 mẫu trên máy này.');return;}
+ const id=index===-1?(globalThis.crypto?.randomUUID?.()??('m-'+Date.now()+'-'+Math.random().toString(36).slice(2))):items[index].id;
+ if(index<0)items.push({...item,id});else items[index]={...item,id};
+ try{
+  localStorage.setItem(TEMPLATE_KEY,JSON.stringify(items));
+  localStorage.setItem(storageKey(),JSON.stringify(item.layout));
+ }catch{showStatus('Không áp dụng được mẫu. Kiểm tra dung lượng lưu của trình duyệt.');return;}
+ try{localStorage.setItem(storageKey()+'-named',id);}catch{}
+ templateEditId=id;templateDirty=false;templateBefore={plate:copyTemplate(plate),focused};
+ refreshTemplateList();showStatus('Đã lưu và dùng mẫu trên máy này.');
+};
 editor.addEventListener('toggle',drawPlate);
 paper.addEventListener('pointerdown', e=>{
  const node=e.target.closest('[data-field]');if(!editor.open||!node||(e.button!==0 && e.pointerType==='mouse')||drag)return;
@@ -391,6 +596,7 @@ const printBox=$('print-output');
 let shareBusy=false;
 function printGate(data){
  if(!data.selected)return 'Chọn một sản phẩm trước khi xuất tem.';
+ const intemBlock=catalogPrintBlock();if(intemBlock)return intemBlock;
  if(!plate.fields.length)return 'Thêm ít nhất một ô vào tem.';
  if(data.price==='—')return 'Chưa có thành tiền hợp lệ: kiểm tra số gram và đơn giá.';
  if(!data.test&&!data.weighed&&data.barcodeDamaged)return 'Mã vạch bị đổi định dạng. Nạp lại cột mã vạch dạng văn bản hoặc dùng một sản phẩm khác.';
@@ -516,8 +722,22 @@ sync();
 // Exact tested ITPP130B community driver: sebadel/itpp130b-ble at ee0c1282, MIT.
 // TSPL BITMAP dimensions are bytes-per-row × dots. Independent vendor-derived
 // filter and the community BLE filter prove inverted PBM polarity: zero is black.
-// One 40 x 30 mm bitmap per explicit click. No user-controlled command text or copy count.
-const widthMm=40,heightMm=30,width=320,height=240,stride=40;
+// One validated bitmap per request. Default 40 x 30 mm is physically verified.
+// MUNBYN 130B is 203 dpi, 40–108 mm print width, 40–110 mm media backing.
+// Use documented 2×1/4×6 inch feed-length endpoints, then impose a smaller cap
+// on full raster payload for the existing 20-byte, 45-second BLE sender.
+const BT_BITMAP_LIMIT=36000,BT_STRIP_ROWS=100;
+function btGeometry(layout){
+ if(!layout)return null;
+ const {w,h}=layout;
+ const tenth=n=>typeof n==='number'&&Number.isFinite(n)&&Math.abs(n*10-Math.round(n*10))<1e-8;
+ if(!tenth(w)||!tenth(h)||w<40||w>108||h<25.4||h>152.4)return null;
+ const widthMm=+w.toFixed(1),heightMm=+h.toFixed(1);
+ const width=Math.round(widthMm*203/25.4),height=Math.round(heightMm*203/25.4),stride=Math.ceil(width/8);
+ if(stride>108||stride*height>BT_BITMAP_LIMIT)return null;
+ return {widthMm,heightMm,width,height,stride};
+}
+const btPhysicallyTested=(layout=plate)=>layout.w===40&&layout.h===30;
 const ascii=new TextEncoder();
 const encoded=s=>ascii.encode(s);
 const concat=(...pieces)=>{
@@ -525,9 +745,15 @@ const concat=(...pieces)=>{
  for(const p of pieces){out.set(p,pos);pos+=p.length;}return out;
 };
 const POPCOUNT=Uint8Array.from({length:256},(_,i)=>i.toString(2).replace(/0/g,'').length);
-function buildLabel(pbmBlackIsOne,gapMm,profile='stable'){
+function buildLabel(pbmBlackIsOne,gapMm,profile='stable',layout={w:40,h:30}){
+ const g=btGeometry(layout);
+ if(!g)throw new Error('size is outside supported BLE raster limits');
+ const {widthMm,heightMm,width,height,stride}=g;
  if(!(pbmBlackIsOne instanceof Uint8Array)||pbmBlackIsOne.length!==stride*height)
-  throw new Error('expected 40x30 mm, 320x240, 203 dpi, exact 9,600 bytes');
+  throw new Error('bitmap does not match requested physical size');
+ const excess=stride*8-width;
+ if(excess)for(let y=0;y<height;y++)if(pbmBlackIsOne[(y+1)*stride-1]&((1<<excess)-1))
+  throw new Error('nonwhite padding outside the label');
  if(![2,2.5,3,3.5,4].includes(gapMm))throw new Error('measure a 2–4 mm die-cut label gap first');
  const active=[];
  let dark=0;
@@ -540,31 +766,30 @@ function buildLabel(pbmBlackIsOne,gapMm,profile='stable'){
   if(right!==-1)active.push({y,left,right});
  }
  if(dark<100||dark>width*height*.2)throw new Error('label ink coverage outside conservative single-label limit');
- const hint='SIZE 40 mm,30 mm\r\nGAP '+gapMm+' mm,0 mm\r\nCLS\r\n';
- const full=[0,100,200].map(y=>({x0:0,x1:stride-1,y,rows:Math.min(100,height-y)}));
+ const hint='SIZE '+widthMm+' mm,'+heightMm+' mm\r\nGAP '+gapMm+' mm,0 mm\r\nCLS\r\n';
+ const full=Array.from({length:Math.ceil(height/BT_STRIP_ROWS)},(_,i)=>({x0:0,x1:stride-1,y:i*BT_STRIP_ROWS,rows:Math.min(BT_STRIP_ROWS,height-i*BT_STRIP_ROWS)}));
  const command=r=>'BITMAP '+r.x0*8+','+r.y+','+(r.x1-r.x0+1)+','+r.rows+',0,';
  const packetCount=r=>Math.ceil((command(r).length+(r.x1-r.x0+1)*r.rows+2)/BT_PACKET);
  const estimate=r=>packetCount(r)*BT_PAUSE_MS+BT_STRIP_PAUSE_MS;
  const fullCost=full.reduce((a,r)=>a+estimate(r),0);
  let bounds=full,chosen='stable';
  if(profile==='fast'){
-  // DP chooses at most the verified three strips, each <= 100 rows, nonoverlapping.
-  // X starts and widths are byte-aligned; CLS makes omitted white rows/columns identical.
-  const n=active.length,dp=Array.from({length:4},()=>Array(n+1).fill(Infinity));
-  const pick=Array.from({length:4},()=>Array(n).fill(null));
-  for(let k=0;k<=3;k++)dp[k][n]=0;
-  for(let k=1;k<=3;k++)for(let i=n-1;i>=0;i--){
+  // Same byte alignment, ordering and verified <=100 rows per strip as stable.
+  const n=active.length,kMax=full.length,dp=Array.from({length:kMax+1},()=>Array(n+1).fill(Infinity));
+  const pick=Array.from({length:kMax+1},()=>Array(n).fill(null));
+  for(let k=0;k<=kMax;k++)dp[k][n]=0;
+  for(let k=1;k<=kMax;k++)for(let i=n-1;i>=0;i--){
    let x0=stride,x1=-1;
-   for(let j=i;j<n&&active[j].y-active[i].y<100;j++){
+   for(let j=i;j<n&&active[j].y-active[i].y<BT_STRIP_ROWS;j++){
     x0=Math.min(x0,active[j].left);x1=Math.max(x1,active[j].right);
     const r={x0,x1,y:active[i].y,rows:active[j].y-active[i].y+1};
     const cost=estimate(r)+dp[k-1][j+1];
     if(cost<dp[k][i]){dp[k][i]=cost;pick[k][i]={r,next:j+1};}
    }
   }
-  if(dp[3][0]<fullCost){
+  if(dp[kMax][0]<fullCost){
    const compact=[];
-   for(let i=0,k=3;i<n&&k>0;k--){
+   for(let i=0,k=kMax;i<n&&k>0;k--){
     const p=pick[k][i];if(!p)break;compact.push(p.r);i=p.next;
     if(i===n){bounds=compact;chosen='fast';}
    }
@@ -589,6 +814,9 @@ const BT_WRITE='49535343-8841-43f4-a8d4-ecbe34729bb3';
 const BT_SECOND='49535343-6daa-4d02-abf6-19569aca69fe';
 const BT_RECORD='tngon-itpp130b-bt-print-record-v2';
 const BT_GAP_KEY='tngon-itpp130b-paper-gap-v1';
+const BT_GAP_BY_SIZE='tngon-itpp130b-gap-v2-';
+let btSyncedMedia='';
+const btSizeKey=()=>plate.w+'x'+plate.h;
 const BT_LOCK='tngon-itpp130b-bt-canary-lock-v1';
 const BT_MODEL=/^ITPP130B(?:[-_ ]?(?:LE|[0-9A-F]{4,12})){0,2}$/i;
 const BT_PACKET=20,BT_PAUSE_MS=10,BT_STRIP_PAUSE_MS=100,BT_COOLDOWN=1600;
@@ -612,14 +840,32 @@ function btWriteRecord(state,id){
 }
 const btConnected=()=>Boolean(btDevice?.gatt?.connected&&btChar&&btMode);
 function btGate(){
- if(plate.w!==40||plate.h!==30)return 'Bluetooth mới kiểm chứng khổ 40 × 30 mm. Chọn đúng khổ hoặc dùng PDF.';
+ if(!btGeometry(plate))return 'Khổ '+plate.w+' × '+plate.h+' mm chỉ xem và tải PDF. In Bluetooth cần ngang mặt tem 40–108 mm và khổ không vượt giới hạn gửi.';
  const d=dataForLabel(),e=printGate(d);
  if(e)return e;
  if(!d.test&&!d.weighed&&!d.barcode)return 'Hàng bán theo cái cần mã vạch gốc đã kiểm tra. Có thể dùng PDF cho tem không mã.';
  if(!d.test&&!d.weighed&&!plate.fields.some(f=>f.k==='barcode'))return 'Thêm ô mã vạch vào mẫu để in tem sản phẩm.';
  return '';
 }
+function btSyncMedia(){
+ const key=btSizeKey();
+ if(btSyncedMedia===key)return;
+ btSyncedMedia=key;
+ $('bt-size-w').value=plate.w;$('bt-size-h').value=plate.h;
+ const preset=plate.w+','+plate.h;
+ $('bt-size-preset').value=[...$('bt-size-preset').options].some(x=>x.value===preset)?preset:'';
+ $('bt-paper').checked=false;
+ $('bt-paper-label').textContent='Đã kiểm tra cuộn tem '+plate.w+' mm ngang × '+plate.h+' mm theo chiều chạy và đúng khe.';
+ const g=btGeometry(plate);
+ $('bt-size-note').textContent=!g?'Khổ hiện tại: '+plate.w+' × '+plate.h+' mm · chỉ PDF. Bluetooth giới hạn ngang 40–108 mm, dài 25,4–152,4 mm và dung lượng gửi.':btPhysicallyTested()?'Khổ hiện tại: 40 × 30 mm · đã in thử thực tế.':'Khổ '+plate.w+' × '+plate.h+' mm hỗ trợ gửi thử một tem; chưa xác minh giấy thật. In tự động chỉ dùng 40 × 30 mm đã thử.';
+ try{
+  const storageKey=BT_GAP_BY_SIZE+key,raw=localStorage.getItem(storageKey);
+  const saved=Number(raw===null&&btPhysicallyTested()?localStorage.getItem(BT_GAP_KEY):raw);
+  $('bt-gap').value=BT_GAPS.includes(saved)?String(saved):'';
+ }catch{$('bt-gap').value='';}
+}
 function btRender(){
+ btSyncMedia();
  const supported=btOK(),connected=btConnected(),record=btRecord(),gate=btGate();
  const hold=['sending','uncertain','invalid','unreadable'].includes(record.state);
  const wait=record.state==='sent'?Math.max(0,Math.min(BT_COOLDOWN,record.time+BT_COOLDOWN-Date.now())):0;
@@ -631,6 +877,7 @@ function btRender(){
  btDrop.disabled=!connected||btBusy;
  btOne.disabled=!supported||!connected||btBusy||Boolean(gate)||hold||wait>0||!$('bt-paper').checked||!BT_GAPS.includes(gap);
  $('bt-gap').disabled=btBusy;$('bt-paper').disabled=btBusy;$('bt-speed').disabled=btBusy;
+ for(const el of $('bt-size-form').elements)el.disabled=btBusy;
  btClearBtn.hidden=!hold||record.state==='unreadable'||btOwnOperation;
  btClearBtn.disabled=btBusy;
  $('bt-gate').textContent=gate;
@@ -645,7 +892,9 @@ function btRender(){
  }
  else btJob.textContent='';
  const quickReason=!supported?'Dùng Chrome Android để in Bluetooth. iPhone: mở Mẫu tem & PDF.':btBusy?'Đang gửi tem.':hold?'Kiểm tra lệnh in trước.':wait>0?'Đợi tem trước ra.':!connected?'Nối máy in trước.':!$('bt-paper').checked||!BT_GAPS.includes(gap)?'Xác nhận cuộn tem và khe giấy trong Máy in & giấy.':gate;
- $('counter-auto').disabled=!supported;
+ $('counter-auto').disabled=!supported||!btPhysicallyTested();
+ if(!btPhysicallyTested())$('counter-auto').checked=false;
+ $('counter-feedback').dataset.reason=quickReason;
  const modal=$('counter-modal');
  if(modal.open){
   $('counter-print').disabled=btOne.disabled;
@@ -654,10 +903,6 @@ function btRender(){
  if(btCooldown!==null) clearTimeout(btCooldown);
  btCooldown=wait>0?setTimeout(btRender,wait+20):null;
 }
-try{
- const saved=Number(localStorage.getItem(BT_GAP_KEY));
- if(BT_GAPS.includes(saved))$('bt-gap').value=String(saved);
-}catch{}
 function btClearLink(){
  const prev=btDevice;btDevice=null;btChar=null;btMode='';
  try{if(prev?.gatt?.connected)prev.gatt.disconnect();}catch{}
@@ -705,7 +950,9 @@ btChoose.onclick=async()=>{
 };
 btDrop.onclick=()=>{if(!btDrop.disabled){btClearLink();btTell('Đã ngắt Bluetooth. Có thể nối lại từ nút phía trên.');btRender();}};
 function btRaster(data,layout){
- const cv=canvasLabel(data,layout);
+ const g=btGeometry(layout);
+ if(!g)throw Error('raster size is outside Bluetooth bounds');
+ const {width,height,stride}=g,cv=canvasLabel(data,layout);
  if(cv.width!==width||cv.height!==height)throw Error('raster dimensions');
  const pixels=cv.getContext('2d').getImageData(0,0,width,height).data,blob=new Uint8Array(stride*height);
  for(let y=0;y<height;y++)for(let x=0;x<width;x++)if(pixels[(y*width+x)*4]<165)blob[y*stride+(x>>3)]|=128>>(x%8);
@@ -737,7 +984,7 @@ btOne.onclick=async()=>{
  btBusy=true;btRender();let attempted=false,id;
  try{
   if(btGate()||!target?.gatt?.connected||!writer||!mode)throw Error('invalid print state');
-  const plan=buildLabel(btRaster(data,layout),gap,profile);
+  const plan=buildLabel(btRaster(data,layout),gap,profile,layout);
   await navigator.locks.request(BT_LOCK,{ifAvailable:true},async lock=>{
    if(!lock){btTell('Một tab khác đang in. Chưa gửi tem từ tab này.');return;}
    const record=btRecord();
@@ -773,11 +1020,24 @@ btClearBtn.onclick=async()=>{
  }catch{btTell('Không mở khóa được. Kiểm tra quyền lưu của Chrome.');}
  finally{btBusy=false;btRender();}
 };
-$('bt-gap').onchange=()=>{try{
- const n=Number($('bt-gap').value);
- if(BT_GAPS.includes(n))localStorage.setItem(BT_GAP_KEY,String(n));
- else localStorage.removeItem(BT_GAP_KEY);
-}catch{}btRender();};
+$('bt-size-preset').onchange=()=>{
+ const value=$('bt-size-preset').value;
+ if(value){const [w,h]=value.split(',');$('bt-size-w').value=w;$('bt-size-h').value=h;}
+};
+$('bt-size-form').onsubmit=e=>{
+ e.preventDefault();
+ if(btBusy||!e.currentTarget.checkValidity())return;
+ setPaper(+$('bt-size-w').value,+$('bt-size-h').value);
+};
+$('bt-gap').onchange=()=>{
+ $('bt-paper').checked=false;
+ try{
+  const n=Number($('bt-gap').value),key=BT_GAP_BY_SIZE+btSizeKey();
+  if(BT_GAPS.includes(n))localStorage.setItem(key,String(n));
+  else localStorage.setItem(key,'');
+ }catch{}
+ btRender();
+};
 $('bt-paper').onchange=btRender;
 window.addEventListener('storage',e=>{if(e.key===BT_RECORD||e.key===null)btRender();});
 window.addEventListener('label-output-change',btRender);
@@ -807,11 +1067,15 @@ function counterKey(){
  return JSON.stringify([$('branch').value,$('mode').value,$('grams').value,dataForLabel()]);
 }
 function counterTap(g){
- if(counterModal.open||btBusy)return;
+ const feedback=$('counter-feedback');
+ if(counterModal.open)return;
+ if(btBusy){if($('counter-auto').checked)feedback.textContent='Đang gửi tem. Lần bấm này không được lưu.';return;}
+ feedback.textContent='';
  $('grams').value=String(g);
  render();
- if($('counter-auto').checked&&!$('counter-auto').disabled&&!btOne.disabled){
-  btOne.click();
+ if($('counter-auto').checked&&!$('counter-auto').disabled){
+  if(btOne.disabled)feedback.textContent=feedback.dataset.reason||'Chưa in. Bấm lại khi máy sẵn sàng.';
+  else btOne.click();
   return;
  }
  pendingCounter=counterKey();
@@ -830,6 +1094,7 @@ function drawCounter(values){
 }
 counterIds.forEach((id,i)=>$(id).value=range[i]);
 $('counter-auto').checked=false;
+$('counter-auto').onchange=()=>{$('counter-feedback').textContent='';};
 $('counter-form').onsubmit=e=>{
  e.preventDefault();
  const settings=counterIds.map(id=>$(id).valueAsNumber);
@@ -849,4 +1114,77 @@ $('counter-print').onclick=()=>{
 };
 counterModal.addEventListener('close',()=>{if(!counterModal.open)pendingCounter='';});
 drawCounter(counterWeights(range));
+</script><script>
+(() => {
+ const host=document.getElementById('template-transfer');
+ if(!host)return;
+ const maxBytes=64*1024;
+ const folder='https://drive.google.com/drive/my-drive';
+ const setup=(tag,props)=>Object.assign(document.createElement(tag),props);
+ const drive=setup('details',{});
+ const title=setup('summary',{textContent:'Chuyển mẫu qua Drive'});
+ const buttons=setup('div',{className:'template-share-buttons form-foot'});
+ const send=setup('button',{textContent:'Chia sẻ mẫu',type:'button',hidden:true});
+ const download=setup('button',{textContent:'Tải mẫu',type:'button'});
+ const open=setup('button',{textContent:'Mở tệp mẫu',type:'button'});
+ const file=setup('input',{type:'file',accept:'.json,application/json',hidden:true});
+ const target=setup('a',{href:folder,target:'_blank',rel:'noopener noreferrer',textContent:'Mở Google Drive'});
+ const guide=setup('p',{textContent:'Chọn Drive khi chia sẻ, hoặc tải tệp mẫu rồi tự đưa vào thư mục.',className:'muted'});
+ const state=setup('output',{});
+ const dlg=host.closest('dialog');
+ let revision=0;
+ state.setAttribute('role','status');
+ if(dlg)dlg.addEventListener('close',()=>{revision++;});
+ function out(){
+  const record=templateExportRecord();
+  if(!record||typeof record.name!=='string')throw Error('invalid template');
+  const payload=JSON.stringify(record,null,2);
+  if(typeof payload!=='string'||new Blob([payload]).size>maxBytes)throw Error('invalid template size');
+  const name=record.name.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[đĐ]/g,'d').replace(/[^a-zA-Z0-9_-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,50)||'mau';
+  return {payload,name:'TNGON-tem-'+name+'.json'};
+ }
+ function candidate(payload,name){return new File([payload],name,{type:'application/json'});}
+ try{
+  send.hidden=!(typeof navigator.share==='function'&&typeof navigator.canShare==='function'&&navigator.canShare({files:[candidate('{}','TNGON-tem-mau.json')]}));
+ }catch{}
+ send.onclick=async()=>{
+  try{
+   const {payload,name}=out(),files=[candidate(payload,name)];
+   if(!navigator.canShare({files}))throw Error('file unsupported');
+   await navigator.share({files});
+   state.textContent='Kiểm tra tệp trong Drive; trang không xác nhận được đã tải lên.';
+  }catch(e){
+   state.textContent=e?.name==='AbortError'?'Đã hủy chia sẻ.':'Không chia sẻ được. Bấm Tải mẫu rồi đưa tệp vào Drive.';
+  }
+ };
+ download.onclick=()=>{
+  try{
+   const {payload,name}=out();
+   const url=URL.createObjectURL(new Blob([payload],{type:'application/json'}));
+   const a=setup('a',{href:url,download:name});
+   document.body.append(a);a.click();a.remove();
+   setTimeout(()=>URL.revokeObjectURL(url),30000);
+   state.textContent='Tệp mẫu đã gửi tới trình tải. Tệp chưa tải lên Drive.';
+  }catch{state.textContent='Chưa xuất được. Kiểm tra tên và bố cục mẫu.';}
+ };
+ open.onclick=()=>{file.click();};
+ file.onchange=async()=>{
+  const f=file.files?.[0],stamp=++revision;
+  file.value='';
+  if(!f)return;
+  try{
+   if(!f.name.toLowerCase().endsWith('.json')||f.size<2||f.size>maxBytes)throw Error('invalid file');
+   const record=JSON.parse((await f.text()).replace(/^\uFEFF/,''));
+   if(stamp!==revision||(dlg&&!dlg.open))return;
+   if(!record||typeof record!=='object'||Array.isArray(record)||typeof record.name!=='string')throw Error('invalid template');
+   if(await templateLoadRecord(record)===false)throw Error('invalid template');
+   state.textContent='Đã mở để xem. Bấm Lưu & dùng mẫu nếu muốn áp dụng.';
+  }catch{
+   if(stamp===revision)state.textContent='Tệp không phải mẫu tem tương thích (JSON, tối đa 64 KB).';
+  }
+ };
+ buttons.append(send,download,open);
+ drive.append(title,buttons,file,guide,target,state);
+ host.append(drive);
+})();
 </script></html>
