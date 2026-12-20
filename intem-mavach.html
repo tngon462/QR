@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>T-NGON | In tem mã vạch</title>
+<style>
+:root{font:16px system-ui;color:#142a22;background:#eef3ed;--green:#144b38;--line:#d6e1d7}*{box-sizing:border-box}body{margin:0}main{max-width:980px;margin:auto;padding:18px}header{padding:22px;background:var(--green);color:white;border-radius:20px}h1{margin:6px 0;font-size:2rem}h2{margin:.2em 0 .7em;font-size:1.15rem}p{margin:.5em 0}small,.muted{color:#506259}header small{color:#c2e0cb}.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:14px 0}section{padding:16px;background:#fff;border-radius:16px;border:1px solid var(--line);min-width:0}label{display:block;font-weight:650;margin:.7em 0 .3em}input,select,button{font:inherit;min-height:44px;width:100%;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:white;color:inherit}button{cursor:pointer;font-weight:650}button.selected,.primary{background:var(--green);color:white}.weights{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}.sheet{border:1px dashed #7f8d80;padding:14px;border-radius:9px;margin-top:14px;background:#f9fbf8;overflow-wrap:anywhere}.sheet strong{font-size:1.15rem}.total{font-size:2rem;font-weight:800;margin:.15em 0}.warning{font-weight:650;color:#88491c}details{margin-top:14px}summary{cursor:pointer;font-weight:700}output{display:block;min-height:1em}button:disabled{opacity:.52;cursor:default}[hidden]{display:none!important}@media(max-width:650px){main{padding:12px}.grid{grid-template-columns:1fr}}
+</style>
+<main>
+<header><small>T-NGON • CÔNG CỤ NỘI BỘ</small><h1>In tem mã vạch</h1><p>Bản xem trước. Không in, không gửi dữ liệu lên KiotViet.</p></header>
+<div class="grid"><section>
+<h2>1. Chọn sản phẩm</h2>
+<label for="branch">Chi nhánh</label><select id="branch"><option>Honten</option><option>Mitsu</option></select>
+<p id="source" class="muted" aria-live="polite"></p>
+<label for="query">Tìm tên, mã hàng hoặc mã vạch</label><input id="query" type="search" placeholder="VD: ba chỉ hoặc DEMO-BC" autocomplete="off">
+<label for="items">Sản phẩm</label><select id="items" size="4"></select>
+<details><summary>Nạp danh mục KiotViet từ CSV</summary><p class="muted">Chọn đúng chi nhánh trước. Dùng file CSV UTF-8 có Mã hàng, Tên hàng, Giá bán; Mã vạch và Đơn vị nếu có. Nạp tại máy, không upload. File nhập không ghi đè sản phẩm trong KiotViet.</p><input id="csv" type="file" accept=".csv,text/csv" aria-label="Chọn danh mục CSV"><button id="reset" type="button" style="margin-top:7px">Quay về danh mục mẫu</button><p id="importStatus" aria-live="polite"></p></details>
+</section><section><h2>2. Cân và xem tem</h2>
+<label for="mode">Cách bán</label><select id="mode"><option value="unit">Theo cái · giá cố định</option><option value="weight">Theo cân · giá trên kg</option></select>
+<div id="weightCtl"><div class="weights" id="weights"></div><label for="grams">Hoặc nhập số gram chính xác</label><input id="grams" type="text" inputmode="numeric" autocomplete="off" placeholder="VD: 1150"><small>Cân nặng tịnh, không tính bao bì.</small></div>
+<div class="sheet" aria-live="polite"><small>TEM XEM TRƯỚC • KHÔNG DÙNG BÁN HÀNG</small><p><strong id="name"></strong></p><p id="calc"></p><div id="total" class="total"></div><p id="codes"></p><p id="notice" class="warning"></p></div>
+</section></div>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const nf=new Intl.NumberFormat('ja-JP');
+const yen=n=>nf.format(n)+' ¥';
+const demos=[
+ {code:'DEMO-BC',name:'Ba chỉ heo (mẫu)',price:1200,barcode:'',unit:'kg'},
+ {code:'DEMO-CR',name:'Cải rau (mẫu)',price:350,barcode:'',unit:'kg'},
+ {code:'DEMO-SOT',name:'Sốt ướp (mẫu)',price:450,barcode:'',unit:'chai'}
+];
+const state={Honten:{data:null},Mitsu:{data:null}};
+const active=()=>state[$('branch').value];
+const rows=()=>active().data??demos;
+const norm=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/đ/g,'d');
+function valuation(price,g,mode){
+ if(mode==='unit')return price;
+ if(!/^[0-9]{1,6}$/.test(g)||+g===0)return null;
+ return Math.round(price*Number(g)/1000);
+}
+function parseDelimited(input,d){
+ const out=[]; let row=[],field='',quote=false;
+ for(let i=0;i<input.length;i++){const c=input[i];
+ if(quote){if(c==='"'){if(input[i+1]==='"'){field+='"';i++;}else quote=false;}else field+=c;}
+ else if(c==='"'&&field==='')quote=true;
+ else if(c===d){row.push(field);field='';}
+ else if(c==='\n'){row.push(field);if(row.some(x=>x.trim()))out.push(row);row=[];field='';}
+ else if(c!=='\r')field+=c;
+ }if(quote)throw Error('CSV bị thiếu dấu đóng ngoặc kép.');
+ row.push(field);if(row.some(x=>x.trim()))out.push(row);return out;
+}
+function readCatalog(input){
+ const clean=input.replace(/^\uFEFF/,'');const first=clean.split(/\r?\n/,1)[0];const d=['\t',';',','].sort((a,b)=>first.split(b).length-first.split(a).length)[0];
+ const arr=parseDelimited(clean,d);if(!arr.length)throw Error('File rỗng.');
+ const heads=arr.shift().map(h=>norm(h).trim().replace(/[\s_-]+/g,''));
+ function col(...a){return heads.findIndex(h=>a.includes(h));}
+ const ic=col('mahang','masanpham','productcode','code','sku'),inm=col('tenhang','tenhanghoa','tensanpham','productname','name'),ip=col('giaban','giabanle','baseprice','price','saleprice'),ib=col('mavach','barcode','barcodes'),iu=col('donvi','donvitinh','dvt','unit');
+ if([ic,inm,ip].some(i=>i<0))throw Error('Thiếu cột Mã hàng, Tên hàng hoặc Giá bán.');
+ if(arr.length>30000)throw Error('File vượt 30.000 dòng.');
+ const data=[],seen=new Set();let skip=0;
+ for(const r of arr){const at=i=>String(r[i]??'').trim();const code=at(ic),name=at(inm),p=at(ip).replace(/[¥￥円\s]/g,'');let price=null;
+ if(/^\d+$/.test(p))price=Number(p);
+ else if(/^\d{1,3}(,\d{3})+$/.test(p))price=Number(p.replace(/,/g,''));
+ if(!code||!name||!Number.isSafeInteger(price)||price>999999999||seen.has(code.toLowerCase())){skip++;continue;}
+ seen.add(code.toLowerCase());data.push({code,name,price,barcode:at(ib),unit:at(iu)});
+ }
+ if(!data.length)throw Error('Không có dòng hợp lệ. Giá cần là số yên nguyên.');
+ return {data,skip};
+}
+let selected='', modes=new Map();
+function key(){return $('branch').value+'|'+(active().data?'csv':'demo')+'|'+selected;}
+function setSelection(code){selected=code;const p=rows().find(x=>x.code===code);
+ $('mode').value=modes.get(key())??(/^(kg|キロ)$/i.test(p?.unit??'')?'weight':'unit');$('grams').value='';render();
+}
+function list(){
+ const q=norm($('query').value.trim());const matches=rows().filter(x=>norm([x.name,x.code,x.barcode].join(' ')).includes(q));
+ const opts=matches.slice(0,150).map(x=>new Option(x.name+' · '+x.code,x.code));$('items').replaceChildren(...opts);
+ if(!matches.slice(0,150).some(x=>x.code===selected))setSelection(matches[0]?.code??'');
+ $('items').value=selected;
+ $('source').textContent=(active().data?'CSV đã nạp':'Dữ liệu mẫu')+' · '+rows().length+' mặt hàng'+(matches.length>150?' · Thu hẹp tìm kiếm để xem thêm':'');
+ render();
+}
+function render(){
+ const p=rows().find(x=>x.code===selected),mode=$('mode').value,weight=mode==='weight',g=$('grams').value.trim(), needBasis=Boolean(p && weight && active().data && !/^(kg|キロ)$/i.test(p.unit));
+ $('weightCtl').hidden=!p||!weight;$('mode').disabled=!p;
+ for(const b of $('weights').children){const yes=b.dataset.g===g;b.classList.toggle('selected',yes);b.setAttribute('aria-pressed',String(yes));}
+ $('name').textContent=p?.name??'Chưa chọn sản phẩm';
+ const v=p&&!needBasis?valuation(p.price,g,mode):null;
+ $('total').textContent=v===null?'—':yen(v);
+ $('calc').textContent=!p?'':needBasis?'CSV chưa ghi đơn vị kg; chưa dùng giá này để tính theo cân.':weight?(v===null?'Chọn hoặc nhập gram · ':nf.format(+g)+' g × ')+yen(p.price)+'/kg':yen(p.price)+' / '+(p.unit||'đơn vị');
+ $('codes').textContent=!p?'':'Mã hàng: '+p.code+(p.barcode?'\u00a0·\u00a0 Mã vạch gốc: '+p.barcode:' · Chưa có mã vạch gốc');
+ $('notice').textContent=!p?'':weight?'Thành tiền là bản tính thử, làm tròn đến yên. Chưa tạo mã vạch cân.':p.barcode?'Chỉ hiển thị mã vạch gốc, chưa phát hành tem.':'Chưa gán mã vạch. Mã hàng hiển thị để đối chiếu.';
+}
+for(const g of [500,750,900,1000,1100,1150,1200,1250,1500]){
+ const b=document.createElement('button');b.type='button';b.dataset.g=String(g);b.textContent=nf.format(g)+' g';b.onclick=()=>{$('grams').value=String(g);render();};$('weights').append(b);
+}
+$('items').onchange=()=>setSelection($('items').value);
+$('mode').onchange=()=>{modes.set(key(),$('mode').value);render();};
+$('query').oninput=list;$('grams').oninput=render;
+$('branch').onchange=()=>{generation++;$('query').value='';$('importStatus').textContent='';$('csv').value='';selected='';list();};
+$('reset').onclick=()=>{generation++;active().data=null;selected='';$('query').value='';$('importStatus').textContent='Đã chuyển về dữ liệu mẫu của chi nhánh.';list();};
+let generation=0;
+$('csv').onchange=async()=>{
+ const f=$('csv').files[0], branch=$('branch').value, nonce=++generation;$('csv').value='';if(!f)return;
+ try{if(f.size>8*1024*1024)throw Error('CSV lớn hơn 8 MB.');
+ const r=readCatalog(await f.text());if(nonce!==generation||branch!==$('branch').value)return;
+ state[branch].data=r.data;selected='';$('query').value='';
+ $('importStatus').textContent='Đã nạp '+r.data.length+' mặt hàng cho '+branch+(r.skip?' · Bỏ '+r.skip+' dòng thiếu, trùng hoặc sai giá.':'.');list();
+ }catch(e){if(nonce===generation&&branch===$('branch').value)$('importStatus').textContent='Chưa nạp: '+e.message;}
+};
+list();
+</script></html>
