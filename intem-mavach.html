@@ -2,6 +2,8 @@
 <html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>T-NGON | In tem mã vạch</title>
 <style>
 :root{font:16px system-ui;color:#142a22;background:#eef3ed;--green:#144b38;--line:#d6e1d7}*{box-sizing:border-box}body{margin:0}main{max-width:980px;margin:auto;padding:18px}header{padding:22px;background:var(--green);color:white;border-radius:20px}h1{margin:6px 0;font-size:2rem}h2{margin:.2em 0 .7em;font-size:1.15rem}p{margin:.5em 0}small,.muted{color:#506259}header small{color:#c2e0cb}.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:14px 0}section{padding:16px;background:#fff;border-radius:16px;border:1px solid var(--line);min-width:0}label{display:block;font-weight:650;margin:.7em 0 .3em}input,select,button{font:inherit;min-height:44px;width:100%;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:white;color:inherit}button{cursor:pointer;font-weight:650}button.selected,.primary{background:var(--green);color:white}.weights{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}.sheet{border:1px dashed #7f8d80;padding:14px;border-radius:9px;margin-top:14px;background:#f9fbf8;overflow-wrap:anywhere}.sheet strong{font-size:1.15rem}.total{font-size:2rem;font-weight:800;margin:.15em 0}.warning{font-weight:650;color:#88491c}details{margin-top:14px}summary{cursor:pointer;font-weight:700}output{display:block;min-height:1em}button:disabled{opacity:.52;cursor:default}[hidden]{display:none!important}@media(max-width:650px){main{padding:12px}.grid{grid-template-columns:1fr}}
+
+.template-wrap{margin:14px 0}.template-intro{display:flex;justify-content:space-between;align-items:start;gap:12px;flex-wrap:wrap}.template-intro a,.template-jump{display:inline-block;color:var(--green);font-weight:720}.editor-grid{display:grid;grid-template-columns:minmax(200px,1fr) minmax(250px,1fr);gap:16px;margin-top:12px}.paper-display{padding:12px;background:#edf0ed;border-radius:12px;min-width:0}.paper{background:white;position:relative;margin:0 auto;border:1px solid #9ca8a0;overflow:hidden;container-type:inline-size;box-shadow:0 4px 14px #17342a14}.paper-item{position:absolute;overflow:hidden;touch-action:none;user-select:none;border:1px solid transparent;padding:.4cqw;white-space:nowrap;text-overflow:ellipsis;cursor:grab;line-height:1.12;color:#121815}.paper-item:focus-visible,.paper-item.is-selected{border-color:#178254;outline:none;background:#e9fff13b}.paper-item:active{cursor:grabbing}.demo-bars{display:block;width:100%;height:100%;max-height:100%}.bar-box{display:grid;grid-template-rows:minmax(0,1fr) auto;height:100%;text-align:center}.bar-caption{font-size:2.4cqw;font-weight:650;color:#39423c}.nudge{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.editor-two{display:grid;grid-template-columns:1fr 1fr;gap:8px}.editor-three{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.editor-two>div,.editor-three>div{min-width:0}.label-control{margin-top:8px}.saved-template{margin-top:7px}.paper-sizes{display:flex;gap:8px;flex-wrap:wrap}.paper-sizes button{width:auto;min-height:38px}.template-controls .muted{margin:.5em 0}.template-wrap output{line-height:1.3}.template-controls .danger{color:#9f3526}.paper .empty-plate{padding:12px;color:#506259}.form-foot{margin-top:10px}@media(max-width:650px){.editor-grid{grid-template-columns:1fr}.paper-display{padding:9px}}
 </style>
 <main>
 <header><small>T-NGON • CÔNG CỤ NỘI BỘ</small><h1>In tem mã vạch</h1><p>Bản xem trước. Không in, không gửi dữ liệu lên KiotViet.</p></header>
@@ -12,11 +14,36 @@
 <label for="query">Tìm tên, mã hàng hoặc mã vạch</label><input id="query" type="search" placeholder="VD: ba chỉ hoặc DEMO-BC" autocomplete="off">
 <label for="items">Sản phẩm</label><select id="items" size="4"></select>
 <details><summary>Nạp danh mục KiotViet từ CSV</summary><p class="muted">Chọn đúng chi nhánh trước. Dùng file CSV UTF-8 có Mã hàng, Tên hàng, Giá bán; Mã vạch và Đơn vị nếu có. Nạp tại máy, không upload. File nhập không ghi đè sản phẩm trong KiotViet.</p><input id="csv" type="file" accept=".csv,text/csv" aria-label="Chọn danh mục CSV"><button id="reset" type="button" style="margin-top:7px">Quay về danh mục mẫu</button><p id="importStatus" aria-live="polite"></p></details>
-</section><section><h2>2. Cân và xem tem</h2>
+</section><section><h2>2. Cân và xem tem</h2><a class="template-jump" href="#thiet-ke-tem">Đến khung thiết kế tem ↓</a>
 <label for="mode">Cách bán</label><select id="mode"><option value="unit">Theo cái · giá cố định</option><option value="weight">Theo cân · giá trên kg</option></select>
 <div id="weightCtl"><div class="weights" id="weights"></div><label for="grams">Hoặc nhập số gram chính xác</label><input id="grams" type="text" inputmode="numeric" autocomplete="off" placeholder="VD: 1150"><small>Cân nặng tịnh, không tính bao bì.</small></div>
 <div class="sheet" aria-live="polite"><small>TEM XEM TRƯỚC • KHÔNG DÙNG BÁN HÀNG</small><p><strong id="name"></strong></p><p id="calc"></p><div id="total" class="total"></div><p id="codes"></p><p id="notice" class="warning"></p></div>
 </section></div>
+
+<section class="template-wrap" id="thiet-ke-tem" aria-labelledby="design-title">
+<div class="template-intro"><div><h2 id="design-title">3. Thiết kế tem</h2><p>Khung này thay đổi theo sản phẩm và số gram đang chọn.</p></div><span class="warning">Xem trước · chưa in</span></div>
+<div class="editor-grid"><div>
+<div class="paper-display"><div class="paper" id="paper" aria-label="Khung tem kéo thả"></div></div>
+<p class="muted" id="paper-meta"></p>
+<p class="muted">Vạch trong bản thử chỉ để xem vị trí và kích thước, chưa dùng quét tại quầy.</p>
+</div><div class="template-controls">
+<details id="layout-details"><summary>Chỉnh bố cục</summary>
+<p class="muted">Thêm ô, chạm để chọn rồi kéo trong khung. Nút mũi tên dịch 1 mm khi cần căn chính xác.</p>
+<div class="editor-two"><div><label for="paper-w">Rộng tem (mm)</label><input id="paper-w" type="number" min="20" max="110" step="1"></div><div><label for="paper-h">Cao tem (mm)</label><input id="paper-h" type="number" min="15" max="160" step="1"></div></div>
+<div class="label-control paper-sizes"><button type="button" data-size="50,30">50 × 30</button><button type="button" data-size="60,40">60 × 40</button><button type="button" data-size="80,50">80 × 50</button></div>
+<div class="editor-two"><div><label for="add-kind">Nội dung</label><select id="add-kind"><option value="name">Tên hàng</option><option value="price">Thành tiền</option><option value="weight">Khối lượng</option><option value="unit">Đơn giá</option><option value="barcode">Mã vạch</option><option value="code">Mã hàng</option><option value="text">Chữ tự nhập</option></select></div><div><label for="add-field">Thêm vào tem</label><button type="button" id="add-field" class="primary">+ Thêm ô</button></div></div>
+<label for="selected-field">Đang chỉnh ô</label><select id="selected-field"></select>
+<div id="field-controls">
+<div class="nudge label-control"><button type="button" data-direction="-1,0" aria-label="Sang trái 1 mm">←</button><button type="button" data-direction="1,0" aria-label="Sang phải 1 mm">→</button><button type="button" data-direction="0,-1" aria-label="Lên 1 mm">↑</button><button type="button" data-direction="0,1" aria-label="Xuống 1 mm">↓</button></div>
+<div class="editor-three"><div><label for="field-width">Rộng (mm)</label><input id="field-width" type="number" min="4" step="1"></div><div><label for="field-height">Cao (mm)</label><input id="field-height" type="number" min="3" step="1"></div><div id="font-control"><label for="field-font">Chữ (pt)</label><input id="field-font" type="number" min="5" max="72" step="1"></div></div>
+<div id="free-control"><label for="field-text">Nội dung chữ</label><input id="field-text" maxlength="100" placeholder="VD: T-NGON"></div>
+<button type="button" class="danger label-control" id="delete-field">Xóa ô đang chọn</button>
+</div>
+<div class="editor-two form-foot"><button type="button" class="primary" id="save-template">Lưu mẫu trên máy này</button><button type="button" id="restore-layout">Về bố cục mặc định</button></div>
+<p><output id="design-status" aria-live="polite"></output></p>
+</details>
+</div></div>
+</section>
 </main>
 <script>
 'use strict';
@@ -89,6 +116,7 @@ function render(){
  $('calc').textContent=!p?'':needBasis?'CSV chưa ghi đơn vị kg; chưa dùng giá này để tính theo cân.':weight?(v===null?'Chọn hoặc nhập gram · ':nf.format(+g)+' g × ')+yen(p.price)+'/kg':yen(p.price)+' / '+(p.unit||'đơn vị');
  $('codes').textContent=!p?'':'Mã hàng: '+p.code+(p.barcode?'\u00a0·\u00a0 Mã vạch gốc: '+p.barcode:' · Chưa có mã vạch gốc');
  $('notice').textContent=!p?'':weight?'Thành tiền là bản tính thử, làm tròn đến yên. Chưa tạo mã vạch cân.':p.barcode?'Chỉ hiển thị mã vạch gốc, chưa phát hành tem.':'Chưa gán mã vạch. Mã hàng hiển thị để đối chiếu.';
+ window.dispatchEvent(new Event('label-data'));
 }
 for(const g of [500,750,900,1000,1100,1150,1200,1250,1500]){
  const b=document.createElement('button');b.type='button';b.dataset.g=String(g);b.textContent=nf.format(g)+' g';b.onclick=()=>{$('grams').value=String(g);render();};$('weights').append(b);
@@ -108,4 +136,125 @@ $('csv').onchange=async()=>{
  }catch(e){if(nonce===generation&&branch===$('branch').value)$('importStatus').textContent='Chưa nạp: '+e.message;}
 };
 list();
+</script><script>
+
+const kindNames={name:'Tên hàng',price:'Thành tiền',weight:'Khối lượng',unit:'Đơn giá',barcode:'Mã vạch',code:'Mã hàng',text:'Chữ tự nhập'};
+const storageKey=()=> 'tngon-qr-barcode-layout-v1-'+$('branch').value;
+const clamp=(v,min,max)=>Math.min(max,Math.max(min,v));
+function numOr(v,fallback){return v!==''&&v!==null&&v!==undefined&&Number.isFinite(Number(v))?Number(v):fallback;}
+function seed(){return {w:60,h:40,fields:[
+{id:'name',k:'name',x:3,y:2,w:54,h:8,font:13},
+{id:'weight',k:'weight',x:3,y:12,w:23,h:7,font:11},
+{id:'price',k:'price',x:29,y:10,w:28,h:10,font:17},
+{id:'barcode',k:'barcode',x:4,y:22,w:52,h:15,font:8}
+]};}
+function fit(f,w,h){
+ f.w=clamp(numOr(f.w,20),4,w);f.h=clamp(numOr(f.h,7),3,h);
+ f.x=clamp(numOr(f.x,2),0,w-f.w);f.y=clamp(numOr(f.y,2),0,h-f.h);
+ f.font=clamp(numOr(f.font,11),5,72);
+ return f;
+}
+function cleanLayout(raw){
+ if(!raw||!Array.isArray(raw.fields))return seed();
+ const w=clamp(numOr(raw.w,60),20,110), h=clamp(numOr(raw.h,40),15,160);
+ return {w,h,fields:raw.fields.slice(0,20).filter(f=>f&&Object.hasOwn(kindNames,f.k)).map((f,i)=>fit({id:'f'+i,k:f.k,x:f.x,y:f.y,w:f.w,h:f.h,font:f.font,text:String(f.text??'').slice(0,100)},w,h))};
+}
+function readLayout(){try{return cleanLayout(JSON.parse(localStorage.getItem(storageKey())));}catch{return seed();}}
+let templateBranch=$('branch').value,plate=readLayout(), focused=plate.fields[0]?.id??'', nextField=20, drag=null;
+const paper=$('paper'), editor=$('layout-details');
+function field(){return plate.fields.find(f=>f.id===focused);}
+function showStatus(s){$('design-status').textContent=s;}
+function dirty(){showStatus('Có thay đổi chưa lưu.');}
+function dataForLabel(){
+ const item=rows().find(x=>x.code===selected),g=$('grams').value.trim(),weight=$('mode').value==='weight';
+ return {name:item?.name??'Tên sản phẩm',price:$('total').textContent||'—',weight:weight&&/^[0-9]{1,6}$/.test(g)&&Number(g)>0?nf.format(Number(g))+' g':weight?'— g':'',unit:!item?'—':yen(item.price)+(weight?(active().data&&!/^(kg|キロ)$/i.test(item.unit)?' (kiểm tra đơn vị)':'/kg'):' / '+(item.unit||'đơn vị')),code:item?.code??'—',barcode:!weight&&item?.barcode?item.barcode:weight?'Mã cân · mẫu':'Mã vạch · mẫu'};
+}
+function geometry(el,f){el.style.left=100*f.x/plate.w+'%';el.style.top=100*f.y/plate.h+'%';el.style.width=100*f.w/plate.w+'%';el.style.height=100*f.h/plate.h+'%';el.style.fontSize=(f.font*25.4/72*100/plate.w)+'cqw';}
+function makeBars(val){
+ const parent=document.createElement('div');parent.className='bar-box';
+ const ns='http://www.w3.org/2000/svg', svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 200 35');svg.setAttribute('preserveAspectRatio','none');svg.setAttribute('aria-hidden','true');svg.classList.add('demo-bars');
+ for(let i=0;i<32;i++){const rect=document.createElementNS(ns,'rect');rect.setAttribute('x',String(7+i*5.8));rect.setAttribute('y',String(i%4===0?4:0));rect.setAttribute('width',String([2.5,1.4,4,1.75,3.5,2][i%6]));rect.setAttribute('height',String(i%3===0?26:32));rect.setAttribute('fill','#242b26');svg.append(rect);}
+ const line=document.createElementNS(ns,'path');line.setAttribute('d','M 3,30 L 197,6');line.setAttribute('stroke','#fff');line.setAttribute('stroke-width','3');svg.append(line);
+ const cap=document.createElement('span');cap.className='bar-caption';cap.textContent=val;parent.append(svg,cap);return parent;
+}
+function drawPlate(){
+ if(drag) return;
+ const data=dataForLabel();
+ paper.style.aspectRatio=plate.w+' / '+plate.h;
+ paper.style.maxWidth=Math.min(480,430*plate.w/plate.h)+'px';
+ $('paper-meta').textContent=plate.w+' × '+plate.h+' mm'+(plate.w<40?' · Kiểm tra bề rộng cuộn giấy cho MUNBYN 130B.':'');
+ const parts=plate.fields.map(f=>{
+  const el=document.createElement('div');el.className='paper-item'+(editor.open&&focused===f.id?' is-selected':'');el.dataset.field=f.id;
+  if(editor.open){el.tabIndex=0;el.setAttribute('role','button');el.setAttribute('aria-label','Chọn '+kindNames[f.k]);}
+  geometry(el,f);
+  if(f.k==='barcode')el.append(makeBars(data.barcode));
+  else {el.textContent=f.k==='text'?f.text:data[f.k]; if(f.k==='price'||f.k==='name')el.style.fontWeight='750';}
+  return el;
+ });
+ if(!parts.length){const e=document.createElement('div');e.className='empty-plate';e.textContent='Chưa có ô nào trên tem.';parts.push(e);}
+ paper.replaceChildren(...parts);
+}
+function syncControls(){
+ $('paper-w').value=plate.w;$('paper-h').value=plate.h;
+ const sel=$('selected-field');
+ sel.replaceChildren(...plate.fields.map((f,i)=>new Option((i+1)+'. '+kindNames[f.k],f.id)));
+ sel.value=focused;sel.disabled=!plate.fields.length;
+ const f=field();$('field-controls').hidden=!f;
+ if(!f)return;
+ $('field-width').max=plate.w;$('field-height').max=plate.h;
+ $('field-width').value=f.w;$('field-height').value=f.h;$('field-font').value=f.font;$('field-text').value=f.text??'';
+ $('font-control').hidden=f.k==='barcode';$('free-control').hidden=f.k!=='text';
+}
+function sync(){syncControls();drawPlate();}
+function setPaper(w,h){
+ plate.w=clamp(numOr(w,plate.w),20,110);plate.h=clamp(numOr(h,plate.h),15,160);
+ plate.fields.forEach(f=>fit(f,plate.w,plate.h));dirty();sync();
+}
+function choose(id){focused=id;syncControls();for(const e of paper.children)e.classList.toggle('is-selected',editor.open&&e.dataset.field===id);}
+function add(k){
+ if(plate.fields.length>=20){showStatus('Mỗi mẫu tối đa 20 ô.');return;}
+ const f=fit({id:'new-'+(++nextField),k,x:3,y:Math.min(plate.h-3,3+plate.fields.length*4),w:k==='barcode'?plate.w-8:Math.min(42,plate.w-6),h:k==='barcode'?13:7,font:11,text:k==='text'?'T-NGON':''},plate.w,plate.h);
+ plate.fields.push(f);focused=f.id;dirty();sync();
+}
+function move(dx,dy){const f=field();if(!f)return;f.x+=dx;f.y+=dy;fit(f,plate.w,plate.h);dirty();drawPlate();}
+for(const id of ['paper-w','paper-h'])$(id).onchange=()=>setPaper($('paper-w').value,$('paper-h').value);
+for(const b of document.querySelectorAll('[data-size]'))b.onclick=()=>setPaper(...b.dataset.size.split(',').map(Number));
+for(const b of document.querySelectorAll('[data-direction]'))b.onclick=()=>move(...b.dataset.direction.split(',').map(Number));
+$('add-field').onclick=()=>add($('add-kind').value);
+$('selected-field').onchange=()=>choose($('selected-field').value);
+for(const [id,prop] of [['field-width','w'],['field-height','h'],['field-font','font']])$(id).onchange=()=>{
+ const f=field();if(!f)return;f[prop]=numOr($(id).value,f[prop]);fit(f,plate.w,plate.h);dirty();sync();
+};
+$('field-text').oninput=()=>{const f=field();if(f?.k==='text'){f.text=$('field-text').value.slice(0,100);dirty();drawPlate();}};
+$('delete-field').onclick=()=>{if(!field())return;plate.fields=plate.fields.filter(f=>f.id!==focused);focused=plate.fields[0]?.id??'';dirty();sync();};
+$('restore-layout').onclick=()=>{plate=seed();focused=plate.fields[0].id;dirty();sync();};
+$('save-template').onclick=()=>{try{localStorage.setItem(storageKey(),JSON.stringify(plate));showStatus('Đã lưu mẫu '+$('branch').value+' trong trình duyệt này.');}catch{showStatus('Trình duyệt không cho lưu. Mẫu hiện chỉ dùng ở tab này.');}};
+editor.addEventListener('toggle',drawPlate);
+paper.addEventListener('pointerdown', e=>{
+ const node=e.target.closest('[data-field]');if(!editor.open||!node||(e.button!==0 && e.pointerType==='mouse')||drag)return;
+ choose(node.dataset.field);node.focus({preventScroll:true});const f=field(),w=paper.clientWidth,h=paper.clientHeight;if(!f||!w||!h)return;
+ drag={id:e.pointerId,cx:e.clientX,cy:e.clientY,x:f.x,y:f.y,w,h,f,node};paper.setPointerCapture(e.pointerId);e.preventDefault();
+});
+paper.addEventListener('pointermove',e=>{
+ if(!drag||drag.id!==e.pointerId)return;const d=drag;
+ d.f.x=d.x+(e.clientX-d.cx)*plate.w/d.w;d.f.y=d.y+(e.clientY-d.cy)*plate.h/d.h;fit(d.f,plate.w,plate.h);geometry(d.node,d.f);
+});
+function endDrag(e){
+ if(!drag||drag.id!==e.pointerId)return;
+ if(drag.x!==drag.f.x||drag.y!==drag.f.y)dirty();drag=null;
+}
+for(const name of ['pointerup','pointercancel','lostpointercapture'])paper.addEventListener(name,endDrag);
+paper.addEventListener('keydown',e=>{
+ const nd=e.target.closest('[data-field]');if(!editor.open||!nd)return;
+ const ds={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
+ if(ds){e.preventDefault();choose(nd.dataset.field);const f=field();f.x+=ds[0];f.y+=ds[1];fit(f,plate.w,plate.h);dirty();geometry(nd,f);}
+ if(['Enter',' '].includes(e.key)){e.preventDefault();choose(nd.dataset.field);}
+});
+window.addEventListener('label-data',()=>{
+ if(templateBranch!==$('branch').value){
+  templateBranch=$('branch').value;plate=readLayout();focused=plate.fields[0]?.id??'';drag=null;showStatus('');sync();
+ }else drawPlate();
+});
+sync();
+
 </script></html>
