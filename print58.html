@@ -11,7 +11,7 @@
 
   #stage { width: 58mm; margin: 16px auto; background: #fff; }
   #label { width: 52mm; margin: 0 auto; padding: 1.25mm 0.5mm; text-align: center; }
-  #label .name { font-size: 19pt; font-weight: 400; line-height: 1.1; overflow-wrap: anywhere; }
+  #label .name { font-size: 19pt; font-weight: 400; line-height: 1.1; overflow-wrap: anywhere; max-height: 2.2em; overflow: hidden; }
   #label .price { margin-top: 1mm; font-size: 22pt; font-weight: 800; line-height: 1; }
   #label .barcode { margin-top: 0; padding: 0; }
   #label .barcode canvas { display: block; margin: 0 auto; image-rendering: pixelated; }
@@ -180,9 +180,38 @@
     };
   }
 
+  // Keep the product name legible: use the largest size fitting two
+  // lines, then truncate only the displayed name (never the job data).
+  function fitLabelName(value) {
+    var full = String(value || "").replace(/\s+/g, " ").trim();
+    var maxPt = 19, minPt = 12;
+    lname.textContent = full;
+    function fits() {
+      return lname.scrollHeight <= lname.clientHeight + 1 &&
+             lname.scrollWidth <= lname.clientWidth + 1;
+    }
+    for (var pt = maxPt; pt >= minPt; pt -= 0.5) {
+      lname.style.fontSize = pt + "pt";
+      if (fits()) return;
+    }
+    lname.style.fontSize = minPt + "pt";
+    var chars = typeof Intl.Segmenter === "function"
+      ? Array.from(new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(full), function (part) { return part.segment; })
+      : Array.from(full);
+    var low = 0, high = chars.length, best = "…";
+    while (low <= high) {
+      var mid = Math.floor((low + high) / 2);
+      var candidate = chars.slice(0, mid).join("").trimEnd() + "…";
+      lname.textContent = candidate;
+      if (fits()) { best = candidate; low = mid + 1; }
+      else { high = mid - 1; }
+    }
+    lname.textContent = best;
+  }
+
   function renderLabel(item) {
     var prod = (item && item.product) || {};
-    lname.textContent = String(prod.name || "");
+    fitLabelName(prod.name);
     lprice.textContent = money(prod.salePrice);
 
     var raw = String(prod.barcode || prod.code || prod.sku || prod.productCode || "").trim();
